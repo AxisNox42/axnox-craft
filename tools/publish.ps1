@@ -45,8 +45,9 @@ $tag = "$id-v$version"
 function Send-ReleaseFile($file) {
   $asset = ($file.Name -replace ' ', '.')   # GitHub replaces spaces in asset names with dots
   & { $ErrorActionPreference = 'Continue'; gh release view $tag --repo $Repo *> $null }  # may not exist yet
-  if ($LASTEXITCODE -eq 0) { gh release upload $tag "$($file.FullName)#$asset" --repo $Repo --clobber }
-  else { gh release create $tag "$($file.FullName)#$asset" --repo $Repo --title "$name $version" --notes "$name $version" }
+  # Out-Host: gh prints the release URL, which must not become part of this function's return value.
+  if ($LASTEXITCODE -eq 0) { gh release upload $tag "$($file.FullName)#$asset" --repo $Repo --clobber | Out-Host }
+  else { gh release create $tag "$($file.FullName)#$asset" --repo $Repo --title "$name $version" --notes "$name $version" | Out-Host }
   if ($LASTEXITCODE) { throw '릴리스 업로드 실패' }
   $assets = gh release view $tag --repo $Repo --json assets | ConvertFrom-Json
   $u = ($assets.assets | Where-Object { $_.name -eq $asset } | Select-Object -First 1).apiUrl
@@ -68,6 +69,15 @@ $url = Send-ReleaseFile $setup
 }
 
 function Put-RepoFile($path, [byte[]]$bytes, $message) {
+  # Craft (any version) rejects the whole catalog if a url is not a single string: check before upload.
+  if ($path -eq 'catalog.json') {
+    $check = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+    foreach ($a in @($check.apps)) {
+      $bad = ($a.url -isnot [string]) -or ($a.url -notmatch '^https?://')
+      if ($a.mac) { $bad = $bad -or ($a.mac.url -isnot [string]) -or ($a.mac.url -notmatch '^https?://') }
+      if ($bad) { throw "catalog.json 의 $($a.id) url 이 올바르지 않습니다 (주소 하나여야 함)" }
+    }
+  }
   $sha0 = & { $ErrorActionPreference = 'Continue'; gh api "repos/$MainRepo/contents/$path" --jq .sha 2>$null }
   $body = @{ message = $message; content = [Convert]::ToBase64String($bytes) }
   if ($LASTEXITCODE -eq 0 -and $sha0) { $body.sha = $sha0 }
