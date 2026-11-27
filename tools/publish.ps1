@@ -6,15 +6,19 @@
   .\publish.ps1 -App Axnox_Mail -Tagline "Gmail·네이버 메일을 한곳에서"
   (먼저 그 앱 폴더에서 npm run build 로 NSIS 설치 파일을 만들어 두세요. -Build 를 주면 여기서 빌드합니다.)
 
-  필요: gh 로그인(gh auth status), 저장소 $Repo 가 이미 있어야 함(비공개 가능).
-  비공개 저장소용: 설치 파일 주소는 API 자산 주소, 아이콘은 catalog.json 안에 data URL로 넣습니다.
+  필요: gh 로그인(gh auth status).
+  릴리스: Craft 는 $MainRepo(axnox-releases), 그 외 앱은 $AppsRepo(axnox-apps)에 올립니다.
+  catalog.json 은 항상 $MainRepo 에 있습니다 (Craft 기본 목록 주소).
+  설치 파일 주소는 API 자산 주소, 아이콘은 catalog.json 안에 data URL로 넣습니다 (비공개 저장소에서도 동작).
 #>
 param(
   [Parameter(Mandatory)] [string]$App,
   [string]$Tagline,
   [string]$Description,
   [string]$Id,   # catalog id; default: folder name without NN_ / axnox_ prefixes
-  [string]$Repo = 'AxisNox42/axnox-releases',
+  [string]$Repo,  # release repo; default: $MainRepo for craft, $AppsRepo for everything else
+  [string]$MainRepo = 'AxisNox42/axnox-releases',
+  [string]$AppsRepo = 'AxisNox42/axnox-apps',
   [switch]$Build
 )
 $ErrorActionPreference = 'Stop'
@@ -38,6 +42,7 @@ $setup = @('target', 'src-tauri\target') | ForEach-Object {
 if (-not $setup) { throw "설치 파일이 없습니다 ($nsis, 버전 $version). npm run build 를 먼저 하거나 -Build 를 쓰세요" }
 
 $sha = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
+if (-not $Repo) { $Repo = if ($id -eq 'craft') { $MainRepo } else { $AppsRepo } }
 $tag = "$id-v$version"
 $asset = ($setup.Name -replace ' ', '.')   # GitHub replaces spaces in asset names with dots
 Write-Host "$name $version → $Repo ($tag)"
@@ -51,12 +56,12 @@ $url = ($assets.assets | Where-Object { $_.name -eq $asset } | Select-Object -Fi
 if (-not $url) { throw "올린 설치 파일의 주소를 찾지 못했습니다 ($asset)" }
 
 function Put-RepoFile($path, [byte[]]$bytes, $message) {
-  $sha0 = & { $ErrorActionPreference = 'Continue'; gh api "repos/$Repo/contents/$path" --jq .sha 2>$null }
+  $sha0 = & { $ErrorActionPreference = 'Continue'; gh api "repos/$MainRepo/contents/$path" --jq .sha 2>$null }
   $body = @{ message = $message; content = [Convert]::ToBase64String($bytes) }
   if ($LASTEXITCODE -eq 0 -and $sha0) { $body.sha = $sha0 }
   $tmp = New-TemporaryFile
   [IO.File]::WriteAllText($tmp, ($body | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
-  gh api -X PUT "repos/$Repo/contents/$path" --input $tmp | Out-Null
+  gh api -X PUT "repos/$MainRepo/contents/$path" --input $tmp | Out-Null
   Remove-Item $tmp
   if ($LASTEXITCODE) { throw "$path 올리기 실패" }
 }
@@ -67,7 +72,7 @@ $icon = $null
 if (Test-Path $iconFile) { $icon = 'data:image/png;base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBytes($iconFile)) }
 
 # catalog.json
-$raw = & { $ErrorActionPreference = 'Continue'; gh api "repos/$Repo/contents/catalog.json" --jq .content 2>$null }
+$raw = & { $ErrorActionPreference = 'Continue'; gh api "repos/$MainRepo/contents/catalog.json" --jq .content 2>$null }
 $catalog = if ($LASTEXITCODE -eq 0 -and $raw) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($raw -join ''))) | ConvertFrom-Json } else { [pscustomobject]@{ apps = @() } }
 $old = @($catalog.apps) | Where-Object { $_.id -eq $id } | Select-Object -First 1
 $entry = [ordered]@{
