@@ -4,6 +4,10 @@
 
 .EXAMPLE
   .\publish.ps1 -App Axnox_Mail -Tagline "Gmail·네이버 메일을 한곳에서"
+.EXAMPLE
+  .\publish.ps1 -App Axnox_Craft -Mac D:\dl\craft-macos
+  Mac 빌드(CI 결과물 폴더: *_<버전>_universal.app.tar.gz, .dmg)를 같은 릴리스에 올리고 catalog 항목에 mac 을 넣습니다.
+  같은 버전의 Windows 판을 먼저 올려 두어야 합니다.
   (먼저 그 앱 폴더에서 npm run build 로 NSIS 설치 파일을 만들어 두세요. -Build 를 주면 여기서 빌드합니다.)
 
   필요: gh 로그인(gh auth status).
@@ -19,6 +23,7 @@ param(
   [string]$Repo,  # release repo; default: $MainRepo for craft, $AppsRepo for everything else
   [string]$MainRepo = 'AxisNox42/axnox-releases',
   [string]$AppsRepo = 'AxisNox42/axnox-apps',
+  [string]$Mac,  # folder with the macOS build (from the "macOS build" workflow artifact)
   [switch]$Build
 )
 $ErrorActionPreference = 'Stop'
@@ -34,7 +39,23 @@ $cargo = Get-Content (Join-Path $dir 'src-tauri\Cargo.toml') -Raw -Encoding utf8
 $bin = if ($cargo -match '(?s)\[\[bin\]\]\s*name\s*=\s*"([^"]+)"') { $Matches[1] } else { ($cargo -split "`n" | Select-String '^name\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value }
 $id = if ($Id) { $Id.ToLower() } else { $App.ToLower() -replace '^\d+_', '' -replace '^axnox[_-]', '' }
 
+if (-not $Repo) { $Repo = if ($id -eq 'craft') { $MainRepo } else { $AppsRepo } }
+$tag = "$id-v$version"
+
+function Send-ReleaseFile($file) {
+  $asset = ($file.Name -replace ' ', '.')   # GitHub replaces spaces in asset names with dots
+  & { $ErrorActionPreference = 'Continue'; gh release view $tag --repo $Repo *> $null }  # may not exist yet
+  if ($LASTEXITCODE -eq 0) { gh release upload $tag "$($file.FullName)#$asset" --repo $Repo --clobber }
+  else { gh release create $tag "$($file.FullName)#$asset" --repo $Repo --title "$name $version" --notes "$name $version" }
+  if ($LASTEXITCODE) { throw '릴리스 업로드 실패' }
+  $assets = gh release view $tag --repo $Repo --json assets | ConvertFrom-Json
+  $u = ($assets.assets | Where-Object { $_.name -eq $asset } | Select-Object -First 1).apiUrl
+  if (-not $u) { throw "올린 파일의 주소를 찾지 못했습니다 ($asset)" }
+  $u
+}
+
 # Workspace apps build into <app>\target, standalone ones into <app>\src-tauri\target.
+if (-not $Mac) {
 $nsis = Join-Path $dir 'target\release\bundle\nsis'
 $setup = @('target', 'src-tauri\target') | ForEach-Object {
   Get-ChildItem (Join-Path $dir "$_\release\bundle\nsis") -Filter "*_${version}_*-setup.exe" -ErrorAction SilentlyContinue
@@ -42,18 +63,9 @@ $setup = @('target', 'src-tauri\target') | ForEach-Object {
 if (-not $setup) { throw "설치 파일이 없습니다 ($nsis, 버전 $version). npm run build 를 먼저 하거나 -Build 를 쓰세요" }
 
 $sha = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLower()
-if (-not $Repo) { $Repo = if ($id -eq 'craft') { $MainRepo } else { $AppsRepo } }
-$tag = "$id-v$version"
-$asset = ($setup.Name -replace ' ', '.')   # GitHub replaces spaces in asset names with dots
-Write-Host "$name $version → $Repo ($tag)"
-
-& { $ErrorActionPreference = 'Continue'; gh release view $tag --repo $Repo *> $null }  # may not exist yet
-if ($LASTEXITCODE -eq 0) { gh release upload $tag "$($setup.FullName)#$asset" --repo $Repo --clobber }
-else { gh release create $tag "$($setup.FullName)#$asset" --repo $Repo --title "$name $version" --notes "$name $version" }
-if ($LASTEXITCODE) { throw '릴리스 업로드 실패' }
-$assets = gh release view $tag --repo $Repo --json assets | ConvertFrom-Json
-$url = ($assets.assets | Where-Object { $_.name -eq $asset } | Select-Object -First 1).apiUrl
-if (-not $url) { throw "올린 설치 파일의 주소를 찾지 못했습니다 ($asset)" }
+Write-Host "$name $version (Windows) → $Repo ($tag)"
+$url = Send-ReleaseFile $setup
+}
 
 function Put-RepoFile($path, [byte[]]$bytes, $message) {
   $sha0 = & { $ErrorActionPreference = 'Continue'; gh api "repos/$MainRepo/contents/$path" --jq .sha 2>$null }
@@ -75,12 +87,33 @@ if (Test-Path $iconFile) { $icon = 'data:image/png;base64,' + [Convert]::ToBase6
 $raw = & { $ErrorActionPreference = 'Continue'; gh api "repos/$MainRepo/contents/catalog.json" --jq .content 2>$null }
 $catalog = if ($LASTEXITCODE -eq 0 -and $raw) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($raw -join ''))) | ConvertFrom-Json } else { [pscustomobject]@{ apps = @() } }
 $old = @($catalog.apps) | Where-Object { $_.id -eq $id } | Select-Object -First 1
+
+if ($Mac) {
+  if (-not $old -or $old.version -ne $version) { throw "앱 목록의 $id 가 $version 이 아닙니다. 같은 버전의 Windows 판을 먼저 올리세요" }
+  $tar = Get-ChildItem $Mac -Filter "*_${version}_universal.app.tar.gz" | Select-Object -First 1
+  $dmg = Get-ChildItem $Mac -Filter "*_${version}_universal.dmg" | Select-Object -First 1
+  if (-not $tar -or -not $dmg) { throw "$Mac 에 버전 $version 의 .app.tar.gz / .dmg 가 없습니다" }
+  Write-Host "$name $version (macOS) → $Repo ($tag)"
+  $macUrl = Send-ReleaseFile $tar
+  Send-ReleaseFile $dmg | Out-Null
+  $mac = [ordered]@{ url = $macUrl; sha256 = (Get-FileHash $tar.FullName -Algorithm SHA256).Hash.ToLower(); size = $tar.Length }
+  $old | Add-Member -NotePropertyName mac -NotePropertyValue ([pscustomobject]$mac) -Force
+  $apps = @(@($catalog.apps) | Where-Object { $_.id -ne $id }) + $old | Sort-Object name
+  $json = [pscustomobject]@{ apps = @($apps) } | ConvertTo-Json -Depth 5
+  Put-RepoFile 'catalog.json' ([Text.UTF8Encoding]::new($false).GetBytes($json)) "$name $version (macOS)"
+  Write-Host "완료: $name $version Mac 판이 Craft 목록에 올라갔습니다"
+  return
+}
+
 $entry = [ordered]@{
   id = $id; name = $name
   tagline = if ($Tagline) { $Tagline } elseif ($old) { $old.tagline } else { '' }
   description = if ($Description) { $Description } elseif ($old) { $old.description } else { '' }
   exe = "$bin.exe"; version = $version; url = $url; sha256 = $sha; size = $setup.Length; icon = $icon
 }
+# A Mac build of the same version stays; an older one would point Mac users at the old version.
+if ($old -and $old.mac -and $old.version -eq $version) { $entry.mac = $old.mac }
+elseif ($old -and $old.mac) { Write-Host "참고: Mac 판은 이전 버전이라 목록에서 뺐습니다. -Mac 으로 $version Mac 판을 올리세요" }
 $apps = @(@($catalog.apps) | Where-Object { $_.id -ne $id }) + [pscustomobject]$entry | Sort-Object name
 $json = [pscustomobject]@{ apps = @($apps) } | ConvertTo-Json -Depth 5
 Put-RepoFile 'catalog.json' ([Text.UTF8Encoding]::new($false).GetBytes($json)) "$name $version"
