@@ -1,0 +1,164 @@
+//! Thin layer: each command calls the core library. Install/uninstall run on a thread and report
+//! through the `job` event so the window stays responsive.
+use crate::AppState;
+use axnox_craft::model::{AppList, CatalogApp, Settings};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_opener::OpenerExt;
+
+use axnox_craft::SELF_NAME;
+
+#[derive(Serialize, Clone)]
+struct Job {
+    id: String,
+    phase: String,
+    pct: f32,
+    message: String,
+}
+
+fn emit(app: &AppHandle, id: &str, phase: &str, pct: f32, message: &str) {
+    let _ = app.emit("job", Job { id: id.into(), phase: phase.into(), pct, message: message.into() });
+}
+
+#[tauri::command]
+pub async fn list_apps(app: AppHandle, state: State<'_, AppState>) -> Result<AppList, String> {
+    let source = state.settings.lock().map_err(|e| e.to_string())?.catalog.clone();
+    let src = source.clone();
+    let (catalog, error, installed) = tauri::async_runtime::spawn_blocking(move || {
+        let (catalog, error) = match axnox_craft::catalog::load(&src) {
+            Ok(c) => (c, None),
+            Err(e) => (Default::default(), Some(e)),
+        };
+        (catalog, error, axnox_craft::installed::scan())
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    // Keep the previous catalog when this read failed, so buttons still work offline.
+    let mut cached = state.catalog.lock().map_err(|e| e.to_string())?;
+    if error.is_none() {
+        *cached = catalog;
+    }
+    let mut apps = axnox_craft::merge(&cached, &installed);
+    axnox_craft::mark_self(&mut apps, &app.package_info().version.to_string());
+    Ok(AppList { apps, source, error })
+}
+
+fn catalog_app(state: &AppState, id: &str) -> Result<CatalogApp, String> {
+    let cat = state.catalog.lock().map_err(|e| e.to_string())?;
+    cat.apps.iter().find(|a| a.id == id).cloned().ok_or_else(|| "앱 목록에 없는 앱입니다. 새로고침해 보세요".to_string())
+}
+
+/// Product name for an id: catalog apps by id, unlisted installed apps by `local:<name>`.
+fn product_name(state: &AppState, id: &str) -> Result<(String, Option<String>), String> {
+    if let Some(name) = id.strip_prefix("local:") {
+        return Ok((name.to_string(), None));
+    }
+    let a = catalog_app(state, id)?;
+    Ok((a.name, Some(a.exe)))
+}
+
+fn claim(state: &AppState, id: &str) -> Result<(), String> {
+    let mut busy = state.busy.lock().map_err(|e| e.to_string())?;
+    if !busy.insert(id.to_string()) {
+        return Err("이미 작업 중인 앱입니다".into());
+    }
+    Ok(())
+}
+
+fn release(app: &AppHandle, id: &str) {
+    if let Ok(mut busy) = app.state::<AppState>().busy.lock() {
+        busy.remove(id);
+    }
+}
+
+fn finish(app: &AppHandle, id: &str, result: Result<(), String>, done_msg: &str) {
+    release(app, id);
+    match result {
+        Ok(()) => emit(app, id, "done", 1.0, done_msg),
+        Err(e) => emit(app, id, "error", 0.0, &e),
+    }
+}
+
+#[tauri::command]
+pub fn install_app(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let entry = catalog_app(&state, &id)?;
+    let root = state.settings.lock().map_err(|e| e.to_string())?.install_root.clone();
+    let temp = crate::temp_dir();
+    claim(&state, &id)?;
+    if entry.name.eq_ignore_ascii_case(SELF_NAME) {
+        return self_update(app, entry, root, temp, id);
+    }
+    std::thread::spawn(move || {
+        let mut report = |phase: &str, pct: f32, msg: &str| emit(&app, &id, phase, pct, msg);
+        let result = axnox_craft::ops::install(&entry, &root, &temp, &mut report);
+        finish(&app, &id, result, &format!("{} {} 설치 완료", entry.name, entry.version));
+    });
+    Ok(())
+}
+
+/// Craft cannot overwrite its own running exe: the installer runs detached and Craft quits, so the
+/// installer can replace it and start the new version (`/R`).
+fn self_update(app: AppHandle, entry: CatalogApp, root: String, temp: std::path::PathBuf, id: String) -> Result<(), String> {
+    std::thread::spawn(move || {
+        let mut report = |phase: &str, pct: f32, msg: &str| emit(&app, &id, phase, pct, msg);
+        match axnox_craft::ops::start_self_update(&entry, &root, &temp, &mut report) {
+            Ok(()) => {
+                emit(&app, &id, "restart", 1.0, "Craft를 새 버전으로 바꾸고 다시 시작합니다");
+                std::thread::sleep(std::time::Duration::from_millis(600));
+                app.exit(0);
+            }
+            Err(e) => finish(&app, &id, Err(e), ""),
+        }
+    });
+    Ok(())
+}
+
+fn refuse_self(name: &str) -> Result<(), String> {
+    if name.eq_ignore_ascii_case(SELF_NAME) {
+        return Err("Craft는 Windows 설정 → 앱에서 제거하세요".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn uninstall_app(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let (name, _) = product_name(&state, &id)?;
+    refuse_self(&name)?;
+    claim(&state, &id)?;
+    std::thread::spawn(move || {
+        let mut report = |phase: &str, pct: f32, msg: &str| emit(&app, &id, phase, pct, msg);
+        let result = axnox_craft::ops::uninstall(&name, &mut report);
+        finish(&app, &id, result, &format!("{name} 제거 완료"));
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn launch_app(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let (name, exe) = product_name(&state, &id)?;
+    axnox_craft::ops::launch(&name, exe.as_deref())
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, AppState>) -> Result<Settings, String> {
+    Ok(state.settings.lock().map_err(|e| e.to_string())?.clone())
+}
+
+#[tauri::command]
+pub fn save_settings(state: State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
+    let s = axnox_craft::settings::normalize(settings);
+    if !s.install_root.is_empty() && !std::path::Path::new(&s.install_root).is_dir() {
+        return Err(format!("설치 위치 폴더가 없습니다: {}", s.install_root));
+    }
+    axnox_craft::settings::save(&state.dir, &s)?;
+    *state.settings.lock().map_err(|e| e.to_string())? = s.clone();
+    Ok(s)
+}
+
+#[tauri::command]
+pub fn open_url(app: AppHandle, url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("웹 주소만 열 수 있습니다".into());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|e| format!("브라우저를 열지 못했습니다: {e}"))
+}

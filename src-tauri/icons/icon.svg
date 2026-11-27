@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect x="40" y="40" width="944" height="944" rx="200" fill="#0c0c10" stroke="#a0b4ff" stroke-opacity=".35" stroke-width="6"/>
+  <g fill="none" stroke="#a0b4ff" stroke-linecap="round" stroke-linejoin="round" stroke-width="52">
+    <!-- isometric crate: outline, top face edges, centre seam -->
+    <path d="M512 252 L752 382 V642 L512 772 L272 642 V382 Z"/>
+    <path d="M272 382 L512 512 L752 382"/>
+    <path d="M512 512 V772"/>
+    <path d="M392 317 L632 447" stroke-width="40"/>
+  </g>
+</svg>

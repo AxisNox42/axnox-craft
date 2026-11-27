@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AxNox Craft</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="win">
+  <div class="titlebar" data-tauri-drag-region>
+    <div class="brand"><i></i><b>AxNox</b> Craft</div>
+    <div class="wc">
+      <button id="btn-min" title="최소화"><i data-ic="min"></i></button>
+      <button id="btn-max" title="최대화"><i data-ic="max"></i></button>
+      <button id="btn-close" title="닫기"><i data-ic="x"></i></button>
+    </div>
+  </div>
+  <div class="body">
+    <nav class="nav">
+      <button class="tab active" data-filter="all" title="전체 앱"><i data-ic="grid"></i><span>전체 앱</span><em class="cnt num" id="cnt-all"></em></button>
+      <button class="tab" data-filter="installed" title="설치됨"><i data-ic="check"></i><span>설치됨</span><em class="cnt num" id="cnt-installed"></em></button>
+      <button class="tab" data-filter="update" title="업데이트"><i data-ic="up"></i><span>업데이트</span><em class="cnt num" id="cnt-update"></em></button>
+      <div class="sep"></div>
+      <button class="tab" data-filter="settings" title="설정"><i data-ic="gear"></i><span>설정</span></button>
+      <div class="spacer"></div>
+      <div class="status" id="status">
+        <i class="dot"></i><span id="status-text">불러오는 중</span>
+        <button class="btn ghost sm icon" id="btn-refresh" title="새로고침"><i data-ic="refresh"></i></button>
+      </div>
+    </nav>
+    <main class="main">
+      <div class="errbar" id="errbar" hidden>
+        <span id="errtext"></span>
+        <button class="btn ghost sm" id="errclose" title="닫기"><i data-ic="x"></i></button>
+      </div>
+      <section class="page pad active" id="view-apps">
+        <div class="page-head">
+          <div>
+            <h2 id="apps-title">전체 앱</h2>
+            <p id="apps-sub">AxNox 시리즈 앱을 설치하고 최신으로 유지합니다</p>
+          </div>
+          <div class="actions">
+            <input class="search" id="search" type="search" placeholder="앱 검색" autocomplete="off">
+            <button class="btn primary" id="btn-update-all" hidden><i data-ic="up"></i><span>모두 업데이트</span></button>
+          </div>
+        </div>
+        <div class="grid" id="grid"></div>
+      </section>
+      <section class="page pad" id="view-settings">
+        <div class="page-head">
+          <div>
+            <h2>설정</h2>
+            <p>앱 목록을 어디서 읽고, 새 앱을 어디에 설치할지 정합니다</p>
+          </div>
+        </div>
+        <div class="card form">
+          <label class="field">
+            <span class="label">앱 목록 주소</span>
+            <input id="set-catalog" type="text" spellcheck="false" placeholder="https://… 또는 D:\…\catalog.json">
+            <em class="note">catalog.json의 웹 주소나 이 PC의 파일 경로. 비워 두면 기본 저장소로 돌아갑니다.</em>
+          </label>
+          <label class="field">
+            <span class="label">새 앱 설치 위치</span>
+            <input id="set-root" type="text" spellcheck="false" placeholder="비우면 기본 위치 (%LOCALAPPDATA%)">
+            <em class="note">이 폴더 안에 앱 이름으로 폴더가 생깁니다. 업데이트는 원래 설치된 곳에 덮어씁니다.</em>
+          </label>
+          <div class="form-actions">
+            <button class="btn ghost" id="set-reset">기본값</button>
+            <button class="btn primary" id="set-save"><i data-ic="check"></i><span>저장</span></button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <h3 id="modal-title"></h3>
+    <p id="modal-text"></p>
+    <div class="form-actions">
+      <button class="btn ghost" id="modal-cancel">취소</button>
+      <button class="btn danger confirm" id="modal-ok">제거</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="mock-tauri.js"></script>
+<script src="icons.js"></script>
+<script src="api.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
