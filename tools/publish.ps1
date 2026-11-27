@@ -96,8 +96,8 @@ if ($Mac) {
   Write-Host "$name $version (macOS) → $Repo ($tag)"
   $macUrl = Send-ReleaseFile $tar
   Send-ReleaseFile $dmg | Out-Null
-  $mac = [ordered]@{ url = $macUrl; sha256 = (Get-FileHash $tar.FullName -Algorithm SHA256).Hash.ToLower(); size = $tar.Length }
-  $old | Add-Member -NotePropertyName mac -NotePropertyValue ([pscustomobject]$mac) -Force
+  $macAsset = [ordered]@{ url = $macUrl; sha256 = (Get-FileHash $tar.FullName -Algorithm SHA256).Hash.ToLower(); size = $tar.Length }
+  $old | Add-Member -NotePropertyName mac -NotePropertyValue ([pscustomobject]$macAsset) -Force
   $apps = @(@($catalog.apps) | Where-Object { $_.id -ne $id }) + $old | Sort-Object name
   $json = [pscustomobject]@{ apps = @($apps) } | ConvertTo-Json -Depth 5
   Put-RepoFile 'catalog.json' ([Text.UTF8Encoding]::new($false).GetBytes($json)) "$name $version (macOS)"
