@@ -12,6 +12,28 @@ pub fn parse(text: &str) -> Result<Catalog, String> {
     Ok(cat)
 }
 
+/// Picks this platform's installer. On macOS the `mac` asset replaces `url/sha256/size`; apps
+/// without one keep their entry with an empty `url`, which marks them unavailable.
+pub fn for_platform(mut cat: Catalog, mac: bool) -> Catalog {
+    if mac {
+        for app in &mut cat.apps {
+            match app.mac.take() {
+                Some(m) => {
+                    app.url = m.url;
+                    app.sha256 = m.sha256;
+                    app.size = m.size;
+                }
+                None => {
+                    app.url = String::new();
+                    app.sha256 = None;
+                    app.size = None;
+                }
+            }
+        }
+    }
+    cat
+}
+
 pub fn is_remote(source: &str) -> bool {
     let s = source.trim().to_ascii_lowercase();
     s.starts_with("http://") || s.starts_with("https://")

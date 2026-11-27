@@ -38,6 +38,7 @@ pub fn merge(catalog: &Catalog, installed: &[Installed]) -> Vec<AppView> {
             status,
             in_catalog: true,
             is_self: false,
+            available: !app.url.trim().is_empty(),
         });
     }
     for i in installed {
@@ -56,6 +57,7 @@ pub fn merge(catalog: &Catalog, installed: &[Installed]) -> Vec<AppView> {
             status: Status::Installed,
             in_catalog: false,
             is_self: false,
+            available: true,
         });
     }
     out

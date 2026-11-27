@@ -13,6 +13,7 @@ fn app(id: &str, name: &str, ver: &str) -> CatalogApp {
         sha256: None,
         size: None,
         icon: None,
+        mac: None,
     }
 }
 
@@ -215,4 +216,38 @@ fn live_self_update() {
     let craft = cat.apps.iter().find(|a| a.name == SELF_NAME).expect("Craft in catalog");
     let temp = tempfile::tempdir().unwrap().keep();
     ops::start_self_update(craft, "", &temp, &mut |p, _, m| println!("{p}: {m}")).unwrap();
+}
+
+#[test]
+fn catalog_mac_asset_is_optional_and_swapped_in_on_mac() {
+    let text = r#"{"apps":[
+      {"id":"craft","name":"AxNox Craft","exe":"axnox-craft.exe","version":"0.2.0","url":"https://x/c.exe","sha256":"aa","size":1,
+       "mac":{"url":"https://x/c.app.tar.gz","sha256":"bb","size":2}},
+      {"id":"mail","name":"AxNox Mail","exe":"axnox-mail.exe","version":"0.1.0","url":"https://x/m.exe"}]}"#;
+    let cat = catalog::parse(text).unwrap();
+    assert_eq!(cat.apps[0].mac.as_ref().unwrap().url, "https://x/c.app.tar.gz");
+    assert!(cat.apps[1].mac.is_none());
+
+    let win = catalog::for_platform(cat.clone(), false);
+    assert_eq!(win.apps[0].url, "https://x/c.exe");
+    assert_eq!(win.apps[1].url, "https://x/m.exe");
+
+    let mac = catalog::for_platform(cat, true);
+    assert_eq!(mac.apps[0].url, "https://x/c.app.tar.gz");
+    assert_eq!(mac.apps[0].sha256.as_deref(), Some("bb"));
+    assert_eq!(mac.apps[0].size, Some(2));
+}
+
+#[test]
+fn for_platform_mac_blanks_apps_without_mac() {
+    let mut craft = app("craft", "AxNox Craft", "0.2.0");
+    craft.mac = Some(axnox_craft::model::Asset { url: "https://x/c.tar.gz".into(), sha256: None, size: None });
+    let cat = catalog::for_platform(Catalog { apps: vec![craft, app("mail", "AxNox Mail", "0.1.0")] }, true);
+    assert_eq!(cat.apps[1].url, "");
+    assert_eq!(cat.apps[1].sha256, None);
+    let views = merge(&cat, &[]);
+    assert!(views[0].available);
+    assert!(!views[1].available);
+    let views = merge(&Catalog { apps: vec![app("mail", "AxNox Mail", "0.1.0")] }, &[]);
+    assert!(views[0].available);
 }

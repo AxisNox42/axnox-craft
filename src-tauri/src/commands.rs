@@ -26,7 +26,7 @@ pub async fn list_apps(app: AppHandle, state: State<'_, AppState>) -> Result<App
     let src = source.clone();
     let (catalog, error, installed) = tauri::async_runtime::spawn_blocking(move || {
         let (catalog, error) = match axnox_craft::catalog::load(&src) {
-            Ok(c) => (c, None),
+            Ok(c) => (axnox_craft::catalog::for_platform(c, cfg!(target_os = "macos")), None),
             Err(e) => (Default::default(), Some(e)),
         };
         (catalog, error, axnox_craft::installed::scan())
@@ -82,6 +82,9 @@ fn finish(app: &AppHandle, id: &str, result: Result<(), String>, done_msg: &str)
 #[tauri::command]
 pub fn install_app(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
     let entry = catalog_app(&state, &id)?;
+    if entry.url.trim().is_empty() {
+        return Err(format!("{}의 Mac 버전이 아직 없습니다", entry.name));
+    }
     let root = state.settings.lock().map_err(|e| e.to_string())?.install_root.clone();
     let temp = crate::temp_dir();
     claim(&state, &id)?;

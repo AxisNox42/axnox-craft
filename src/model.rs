@@ -27,6 +27,19 @@ pub struct CatalogApp {
     pub size: Option<u64>,
     #[serde(default)]
     pub icon: Option<String>,
+    /// macOS build (`.app.tar.gz`). Absent: the app has no Mac version yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac: Option<Asset>,
+}
+
+/// One platform's installer: an http(s) URL or a local file path, with its hash and size.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Asset {
+    pub url: String,
+    #[serde(default)]
+    pub sha256: Option<String>,
+    #[serde(default)]
+    pub size: Option<u64>,
 }
 
 /// An app found in the Windows uninstall list.
@@ -63,6 +76,8 @@ pub struct AppView {
     pub in_catalog: bool,
     /// Craft itself: it can only update (by restarting), not launch or remove itself.
     pub is_self: bool,
+    /// False when the catalog has no installer for this platform (e.g. no Mac build yet).
+    pub available: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
