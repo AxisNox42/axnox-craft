@@ -112,3 +112,8 @@ html,body{height:100%;overflow:hidden}
   .actions,.actions .search{width:100%}
   .actions .search{flex:1}
 }
+
+/* macOS: traffic lights sit over the left of the title bar (titleBarStyle Overlay) */
+.mac .wc{display:none}
+.mac .titlebar{padding-left:80px;justify-content:flex-start}
+.mac .field.win-only{display:none}

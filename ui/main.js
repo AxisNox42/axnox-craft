@@ -1,3 +1,6 @@
+// macOS: native traffic-light buttons replace the custom ones; the install folder is fixed.
+if (/Mac/.test(navigator.userAgent) || new URLSearchParams(location.search).get('mac') === '1') document.documentElement.classList.add('mac');
+
 // AxNox Craft UI: shows the app list Rust builds, forwards button presses, and draws job progress
 // from `job` events. Filtering by tab/search is the only thing decided here.
 const $ = (s, r = document) => r.querySelector(s);
@@ -105,6 +108,7 @@ function metaHtml(a) {
     const ver = `<span class="num">v${esc(a.installed)}</span>`;
     return `<span class="pill ok">${ic('check')}설치됨</span>${ver}${a.in_catalog ? '' : '<span>목록에 없는 앱</span>'}`;
   }
+  if (a.available === false) return `<span class="pill">Mac 버전 준비 중</span><span class="num">v${esc(a.latest)}</span>`;
   return `<span class="pill">새 앱</span><span class="num">v${esc(a.latest)}</span>${size}`;
 }
 
@@ -124,6 +128,9 @@ function actionsHtml(a) {
       ? `<button class="btn primary" data-act="install">${ic('up')}업데이트 후 다시 시작</button>`
       : `<button class="btn" disabled>${ic('check')}지금 사용 중</button>`;
     return `<div class="app-actions">${self}</div>`;
+  }
+  if (a.available === false && a.status === 'not_installed') {
+    return `<div class="app-actions"><button class="btn" disabled title="이 앱은 아직 Mac에서 쓸 수 없습니다">${ic('down')}설치</button></div>`;
   }
   const main =
     a.status === 'not_installed'

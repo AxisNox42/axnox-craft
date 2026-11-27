@@ -22,6 +22,7 @@
     ['wallpaper', 'AxNox Wallpaper', '바탕화면 위젯과 살아있는 배경', '0.4.0', 24_500_000],
   ];
   const installed = { 'AxNox Craft': '0.1.0', 'AxNox Focus': '0.7.1', 'AxNox Mail': '0.1.0', 'AxNox Memo': '1.0.0', 'Claude Account Launcher': '0.3.0' };
+  if (q.get('mac') === '1') for (const k of Object.keys(installed)) if (k !== 'AxNox Craft') delete installed[k];
   let settings = { catalog: 'https://raw.githubusercontent.com/AxisNox42/axnox-releases/main/catalog.json', install_root: '' };
 
   const newer = (a, b) => {
@@ -33,7 +34,8 @@
     const offline = q.get('offline') === '1';
     const apps = offline ? [] : catalog.map(([id, name, tagline, latest, size]) => {
       const inst = installed[name];
-      return { id, name, tagline, description: tagline, icon: null, latest, installed: inst || null, size, in_catalog: true, is_self: name === 'AxNox Craft',
+      const available = q.get('mac') !== '1' || id === 'craft';
+      return { id, name, tagline, description: tagline, available, icon: null, latest, installed: inst || null, size, in_catalog: true, is_self: name === 'AxNox Craft',
         status: !inst ? 'not_installed' : newer(latest, inst) ? 'update' : 'installed' };
     });
     for (const [name, ver] of Object.entries(installed)) {
