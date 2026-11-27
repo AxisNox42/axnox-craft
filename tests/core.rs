@@ -251,3 +251,38 @@ fn for_platform_mac_blanks_apps_without_mac() {
     let views = merge(&Catalog { apps: vec![app("mail", "AxNox Mail", "0.1.0")] }, &[]);
     assert!(views[0].available);
 }
+
+#[test]
+fn plist_string_reads_short_version() {
+    let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>CFBundleName</key>
+  <string>AxNox R&amp;D</string>
+  <key>CFBundleShortVersionString</key>
+  <string> 0.2.0 </string>
+</dict></plist>"#;
+    use axnox_craft::mac;
+    assert_eq!(mac::plist_string(xml, "CFBundleShortVersionString").as_deref(), Some("0.2.0"));
+    assert_eq!(mac::plist_string(xml, "CFBundleName").as_deref(), Some("AxNox R&D"));
+    assert_eq!(mac::plist_string(xml, "CFBundleVersion"), None);
+}
+
+#[test]
+fn bundle_of_finds_the_app_folder() {
+    use axnox_craft::mac;
+    use std::path::{Path, PathBuf};
+    assert_eq!(
+        mac::bundle_of(Path::new("/Users/a/Applications/AxNox Craft.app/Contents/MacOS/axnox-craft")),
+        Some(PathBuf::from("/Users/a/Applications/AxNox Craft.app"))
+    );
+    assert_eq!(mac::bundle_of(Path::new("/usr/local/bin/axnox-craft")), None);
+}
+
+#[test]
+fn self_bundle_refuses_volumes() {
+    use axnox_craft::mac;
+    use std::path::Path;
+    assert!(mac::self_update_blocked(Path::new("/Volumes/AxNox Craft/AxNox Craft.app")).unwrap().contains("응용 프로그램 폴더로 옮긴 뒤"));
+    assert!(mac::self_update_blocked(Path::new("/private/var/folders/x/AppTranslocation/ABC/d/AxNox Craft.app")).is_some());
+    assert!(mac::self_update_blocked(Path::new("/Applications/AxNox Craft.app")).is_none());
+}

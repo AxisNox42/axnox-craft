@@ -35,7 +35,14 @@ pub fn target_dir(app: &CatalogApp, existing: Option<&Installed>, install_root: 
 fn file_name(app: &CatalogApp) -> String {
     let raw = app.url.rsplit(['/', '\\']).next().unwrap_or("");
     let raw = raw.split('?').next().unwrap_or("");
-    if raw.to_ascii_lowercase().ends_with(".exe") { raw.to_string() } else { format!("{}-{}-setup.exe", app.id, app.version) }
+    let lower = raw.to_ascii_lowercase();
+    if lower.ends_with(".exe") || lower.ends_with(".tar.gz") {
+        raw.to_string()
+    } else if cfg!(target_os = "macos") {
+        format!("{}-{}.app.tar.gz", app.id, app.version)
+    } else {
+        format!("{}-{}-setup.exe", app.id, app.version)
+    }
 }
 
 /// Downloads the installer into `temp` and checks its SHA-256. A file that fails the check is removed.
@@ -54,7 +61,10 @@ pub fn download_installer(app: &CatalogApp, temp: &Path, report: Report) -> Resu
     Ok(dest)
 }
 
+#[allow(unreachable_code, unused_variables)]
 pub fn install(app: &CatalogApp, install_root: &str, temp: &Path, report: Report) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    return crate::mac::install(app, temp, report);
     let existing = crate::installed::find(&app.name);
     let dest = download_installer(app, temp, report)?;
     report("install", 1.0, if existing.is_some() { "업데이트 설치 중" } else { "설치 중" });
@@ -69,7 +79,10 @@ pub fn install(app: &CatalogApp, install_root: &str, temp: &Path, report: Report
 
 /// Craft updating itself: downloads the installer and starts it detached. Returns once it runs;
 /// the caller must then quit, the installer replaces Craft and starts the new version.
+#[allow(unreachable_code, unused_variables)]
 pub fn start_self_update(app: &CatalogApp, install_root: &str, temp: &Path, report: Report) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    return crate::mac::start_self_update(app, temp, report);
     let existing = crate::installed::find(&app.name);
     let dest = download_installer(app, temp, report)?;
     report("install", 1.0, "Craft를 새 버전으로 바꾸고 다시 시작합니다");
@@ -80,7 +93,7 @@ pub fn start_self_update(app: &CatalogApp, install_root: &str, temp: &Path, repo
 pub fn clean_temp(temp: &Path) {
     let Ok(list) = std::fs::read_dir(temp) else { return };
     for e in list.flatten() {
-        if e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) {
+        if e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("exe") || x.eq_ignore_ascii_case("gz")) {
             let _ = std::fs::remove_file(e.path());
         }
     }
@@ -101,7 +114,7 @@ fn spawn_detached(exe: &Path, args: &str) -> Result<(), String> {
 
 #[cfg(not(windows))]
 fn spawn_detached(_exe: &Path, _args: &str) -> Result<(), String> {
-    Err("Windows에서만 설치할 수 있습니다".into())
+    Err("이 운영체제에서는 설치할 수 없습니다".into())
 }
 
 #[cfg(windows)]
@@ -116,11 +129,17 @@ fn run_installer(exe: &Path, dir: Option<&str>) -> Result<(), String> {
 
 #[cfg(not(windows))]
 fn run_installer(_exe: &Path, _dir: Option<&str>) -> Result<(), String> {
-    Err("Windows에서만 설치할 수 있습니다".into())
+    Err("이 운영체제에서는 설치할 수 없습니다".into())
 }
 
+#[allow(unreachable_code)]
 pub fn uninstall(name: &str, report: Report) -> Result<(), String> {
     let inst = crate::installed::find(name).ok_or("이미 제거된 앱입니다")?;
+    #[cfg(target_os = "macos")]
+    {
+        report("uninstall", 1.0, "제거 중");
+        return crate::mac::uninstall(&inst);
+    }
     if inst.uninstaller.is_empty() {
         return Err("이 앱의 제거 프로그램을 찾지 못했습니다. Windows 설정 → 앱에서 제거하세요".into());
     }
@@ -149,8 +168,11 @@ pub fn exe_path(inst: &Installed, exe: Option<&str>) -> Option<PathBuf> {
     from_catalog.filter(|p| p.is_file()).or(from_icon.filter(|p| p.is_file()))
 }
 
+#[allow(unreachable_code, unused_variables)]
 pub fn launch(name: &str, exe: Option<&str>) -> Result<(), String> {
     let inst = crate::installed::find(name).ok_or("설치되어 있지 않은 앱입니다")?;
+    #[cfg(target_os = "macos")]
+    return crate::mac::launch(&inst);
     let path = exe_path(&inst, exe).ok_or("실행 파일을 찾지 못했습니다. 다시 설치해 보세요")?;
     let mut cmd = Command::new(&path);
     if let Some(dir) = path.parent() {

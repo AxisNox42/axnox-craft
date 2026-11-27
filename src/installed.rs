@@ -44,7 +44,12 @@ pub fn scan() -> Vec<Installed> {
     out
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn scan() -> Vec<Installed> {
+    crate::mac::scan()
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn scan() -> Vec<Installed> {
     Vec::new()
 }

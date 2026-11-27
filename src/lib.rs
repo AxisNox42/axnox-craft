@@ -4,6 +4,7 @@ pub mod catalog;
 pub mod download;
 pub mod github;
 pub mod installed;
+pub mod mac;
 pub mod model;
 pub mod ops;
 pub mod settings;

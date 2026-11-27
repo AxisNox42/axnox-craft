@@ -118,7 +118,11 @@ fn self_update(app: AppHandle, entry: CatalogApp, root: String, temp: std::path:
 
 fn refuse_self(name: &str) -> Result<(), String> {
     if name.eq_ignore_ascii_case(SELF_NAME) {
-        return Err("Craft는 Windows 설정 → 앱에서 제거하세요".into());
+        return Err(if cfg!(target_os = "macos") {
+            "Craft는 Finder의 응용 프로그램 폴더에서 휴지통으로 옮겨 제거하세요".into()
+        } else {
+            "Craft는 Windows 설정 → 앱에서 제거하세요".into()
+        });
     }
     Ok(())
 }
