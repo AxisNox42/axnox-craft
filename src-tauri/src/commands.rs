@@ -169,3 +169,74 @@ pub fn open_url(app: AppHandle, url: String) -> Result<(), String> {
     }
     app.opener().open_url(url, None::<&str>).map_err(|e| format!("브라우저를 열지 못했습니다: {e}"))
 }
+
+// ----- AxNox Hub (tester feedback) ---------------------------------------------------------------
+
+use axnox_craft::hub::{self, Feedback, HubConfig, HubStatus};
+
+fn hub_config(state: &AppState) -> Result<HubConfig, String> {
+    Ok(state.hub.lock().map_err(|e| e.to_string())?.clone())
+}
+
+fn set_hub(state: &AppState, c: HubConfig) -> Result<(), String> {
+    hub::save(&state.dir, &c)?;
+    *state.hub.lock().map_err(|e| e.to_string())? = c;
+    Ok(())
+}
+
+/// Connection state for the 테스터 tab. With a saved token it asks the server whether the token
+/// still works; a revoked token is forgotten so the tester can join again with a new code.
+#[tauri::command]
+pub async fn hub_status(state: State<'_, AppState>) -> Result<HubStatus, String> {
+    let c = hub_config(&state)?;
+    let server = c.server_or_default();
+    if c.token.is_empty() {
+        return Ok(HubStatus { server, connected: false, tester: None, error: None });
+    }
+    let (s, t) = (server.clone(), c.token.clone());
+    let res = tauri::async_runtime::spawn_blocking(move || hub::me(&s, &t)).await.map_err(|e| e.to_string())?;
+    Ok(match res {
+        Ok(id) => HubStatus { server, connected: true, tester: Some(id), error: None },
+        Err((true, e)) => {
+            set_hub(&state, HubConfig { server: c.server, token: String::new() })?;
+            HubStatus { server, connected: false, tester: None, error: Some(e) }
+        }
+        // Offline: keep the token, show it as connected but unchecked.
+        Err((false, e)) => HubStatus { server, connected: true, tester: None, error: Some(e) },
+    })
+}
+
+#[tauri::command]
+pub async fn hub_connect(state: State<'_, AppState>, server: String, code: String) -> Result<HubStatus, String> {
+    let server = hub::normalize_server(&server)?;
+    let s = server.clone();
+    let (token, tester) = tauri::async_runtime::spawn_blocking(move || {
+        let token = hub::redeem(&s, &code)?;
+        let tester = hub::me(&s, &token).ok();
+        Ok::<_, String>((token, tester))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let saved = if server == hub::DEFAULT_SERVER { String::new() } else { server.clone() };
+    set_hub(&state, HubConfig { server: saved, token })?;
+    Ok(HubStatus { server, connected: true, tester, error: None })
+}
+
+#[tauri::command]
+pub fn hub_disconnect(state: State<'_, AppState>) -> Result<HubStatus, String> {
+    let c = hub_config(&state)?;
+    let server = c.server_or_default();
+    set_hub(&state, HubConfig { server: c.server, token: String::new() })?;
+    Ok(HubStatus { server, connected: false, tester: None, error: None })
+}
+
+#[tauri::command]
+pub async fn hub_feedback(app: AppHandle, state: State<'_, AppState>, feedback: Feedback) -> Result<i64, String> {
+    let c = hub_config(&state)?;
+    if c.token.is_empty() {
+        return Err("먼저 초대 코드로 Hub에 연결하세요".into());
+    }
+    let body = hub::feedback_body(&feedback, &app.package_info().version.to_string(), std::env::consts::OS)?;
+    let server = c.server_or_default();
+    tauri::async_runtime::spawn_blocking(move || hub::send_feedback(&server, &c.token, body)).await.map_err(|e| e.to_string())?
+}

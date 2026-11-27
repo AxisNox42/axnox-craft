@@ -82,6 +82,7 @@ async function refresh() {
   } finally {
     state.loading = false;
     render();
+    renderHub();
   }
 }
 
@@ -297,15 +298,109 @@ async function saveSettings(reset) {
   }
 }
 
+/* ---------- tester (AxNox Hub) ---------- */
+const hub = { status: null, checking: false, sending: false, kind: 'general' };
+
+/** Apps feedback can be about: Craft and every installed app (catalog order). */
+function feedbackApps() {
+  return state.apps.filter((a) => a.is_self || a.status !== 'not_installed');
+}
+
+function renderHub() {
+  const s = hub.status;
+  const on = !!(s && s.connected);
+  const pill = $('#hub-pill');
+  pill.className = 'pill' + (on && !s.error ? ' ok' : s && s.error ? ' bad' : '');
+  pill.textContent = hub.checking ? '확인 중' : on ? (s.error ? '확인 못 함' : '연결됨') : '연결 안 됨';
+  $('#hub-join-form').hidden = on;
+  $('#hub-joined').hidden = !on;
+  if (s) {
+    $('#hub-tester').textContent = s.tester ? `테스터 #${s.tester}` : '테스터';
+    $('#hub-server-text').textContent = s.server;
+    if (!on && !$('#hub-server').value) $('#hub-server').placeholder = s.server;
+  }
+  $('#hub-dot').className = 'cnt hub-dot' + (on ? (s.error ? ' bad' : ' on') : '');
+
+  const sel = $('#fb-app');
+  const prev = sel.value;
+  const apps = feedbackApps();
+  sel.innerHTML = apps.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}${a.installed ? ' · v' + esc(a.installed) : ''}</option>`).join('');
+  if (apps.some((a) => a.id === prev)) sel.value = prev;
+  const off = !on || hub.sending;
+  $$('#hub-fb select, #hub-fb textarea, #hub-fb .seg button').forEach((el) => (el.disabled = off));
+  $('#fb-send').disabled = off || !$('#fb-text').value.trim();
+  $('#fb-send span').textContent = hub.sending ? '보내는 중' : '보내기';
+  $('#hub-connect').disabled = hub.checking;
+}
+
+async function hubCall(cmd, args) {
+  hub.checking = true;
+  renderHub();
+  try {
+    hub.status = await api.invoke(cmd, args);
+    if (hub.status.error) showError(hub.status.error);
+    return true;
+  } catch (e) {
+    showError(errText(e));
+    return false;
+  } finally {
+    hub.checking = false;
+    renderHub();
+  }
+}
+
+async function hubConnect() {
+  const code = $('#hub-code').value.trim();
+  if (!code) {
+    showError('초대 코드를 입력하세요');
+    return $('#hub-code').focus();
+  }
+  hideError();
+  if (await hubCall('hub_connect', { server: $('#hub-server').value, code })) {
+    $('#hub-code').value = '';
+    toast('AxNox Hub에 연결했습니다');
+  }
+}
+
+async function hubDisconnect() {
+  const ok = await confirmBox('Hub 연결 해제', '이 PC에서 테스터 연결을 지웁니다. 다시 연결하려면 새 초대 코드가 필요합니다.', '연결 해제');
+  if (ok && (await hubCall('hub_disconnect'))) toast('연결을 해제했습니다');
+}
+
+async function sendFeedback() {
+  const a = state.apps.find((x) => x.id === $('#fb-app').value);
+  const text = $('#fb-text').value;
+  if (!a || !text.trim()) return;
+  hub.sending = true;
+  renderHub();
+  try {
+    await api.invoke('hub_feedback', { feedback: { app: a.id, app_name: a.name, version: a.installed || '', kind: hub.kind, text } });
+    $('#fb-text').value = '';
+    $('#fb-count').textContent = '0';
+    hideError();
+    toast('피드백을 보냈습니다. 고맙습니다!');
+  } catch (e) {
+    showError(errText(e));
+    // A revoked token: re-check so the join form comes back.
+    if (/취소/.test(errText(e))) hubCall('hub_status');
+  } finally {
+    hub.sending = false;
+    renderHub();
+  }
+}
+
 /* ---------- navigation ---------- */
+const PAGES = { settings: '#view-settings', hub: '#view-hub' };
 function go(filter) {
   state.filter = filter;
   $$('.nav .tab').forEach((t) => t.classList.toggle('active', t.dataset.filter === filter));
-  const settings = filter === 'settings';
-  $('#view-settings').classList.toggle('active', settings);
-  $('#view-apps').classList.toggle('active', !settings);
-  if (settings) loadSettings();
-  else render();
+  const page = PAGES[filter] || '#view-apps';
+  $$('.main .page').forEach((p) => p.classList.toggle('active', '#' + p.id === page));
+  if (filter === 'settings') loadSettings();
+  else if (filter === 'hub') {
+    renderHub();
+    hubCall('hub_status');
+  } else render();
 }
 
 function bind() {
@@ -327,6 +422,24 @@ function bind() {
   $('#btn-update-all').addEventListener('click', () => {
     state.apps.filter((a) => a.status === 'update' && !a.is_self && !busy(a.id)).forEach((a) => startJob('install_app', a, '대기 중'));
   });
+  $('#hub-connect').addEventListener('click', hubConnect);
+  $('#hub-code').addEventListener('keydown', (e) => e.key === 'Enter' && hubConnect());
+  $('#hub-disconnect').addEventListener('click', hubDisconnect);
+  $('#hub-recheck').addEventListener('click', () => hubCall('hub_status'));
+  $('#fb-kind').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-kind]');
+    if (!b) return;
+    hub.kind = b.dataset.kind;
+    $$('#fb-kind button').forEach((x) => {
+      x.classList.toggle('on', x === b);
+      x.setAttribute('aria-checked', x === b);
+    });
+  });
+  $('#fb-text').addEventListener('input', (e) => {
+    $('#fb-count').textContent = e.target.value.length;
+    $('#fb-send').disabled = !hub.status?.connected || hub.sending || !e.target.value.trim();
+  });
+  $('#fb-send').addEventListener('click', sendFeedback);
   $('#set-save').addEventListener('click', () => saveSettings(false));
   $('#set-reset').addEventListener('click', () => saveSettings(true));
   $('#btn-min').addEventListener('click', () => api.win().minimize());
@@ -340,5 +453,12 @@ function bind() {
 
 hydrateIcons();
 bind();
+// The nav dot shows whether this PC is joined as a tester.
+// A revoked token is forgotten by this check, so say why (offline errors stay quiet here).
+api.invoke('hub_status').then((s) => {
+  hub.status = s;
+  if (!s.connected && s.error) showError(s.error);
+  renderHub();
+}).catch(() => {});
 api.listen('job', (e) => onJob(e.payload));
 refresh();

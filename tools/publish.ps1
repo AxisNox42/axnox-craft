@@ -35,6 +35,9 @@ if ($Build) { Push-Location $dir; try { npm run build; if ($LASTEXITCODE) { thro
 
 $conf = Get-Content (Join-Path $dir 'src-tauri\tauri.conf.json') -Raw -Encoding utf8 | ConvertFrom-Json
 $name = $conf.productName; $version = $conf.version
+# 비공개 앱(src/lib.rs PRIVATE_APPS 와 같게 유지): 개인용이라 배포하지 않습니다.
+$PrivateApps = @('AxNox Sounds')
+if ($PrivateApps -contains $name) { throw "$name 은(는) 비공개 앱이라 Craft로 배포하지 않습니다 (src/lib.rs PRIVATE_APPS)" }
 $cargo = Get-Content (Join-Path $dir 'src-tauri\Cargo.toml') -Raw -Encoding utf8
 $bin = if ($cargo -match '(?s)\[\[bin\]\]\s*name\s*=\s*"([^"]+)"') { $Matches[1] } else { ($cargo -split "`n" | Select-String '^name\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value }
 $id = if ($Id) { $Id.ToLower() } else { $App.ToLower() -replace '^\d+_', '' -replace '^axnox[_-]', '' }

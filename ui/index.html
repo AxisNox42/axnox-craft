@@ -23,6 +23,7 @@
       <button class="tab" data-filter="installed" title="설치됨"><i data-ic="check"></i><span>설치됨</span><em class="cnt num" id="cnt-installed"></em></button>
       <button class="tab" data-filter="update" title="업데이트"><i data-ic="up"></i><span>업데이트</span><em class="cnt num" id="cnt-update"></em></button>
       <div class="sep"></div>
+      <button class="tab" data-filter="hub" title="테스터"><i data-ic="chat"></i><span>테스터</span><em class="cnt hub-dot" id="hub-dot"></em></button>
       <button class="tab" data-filter="settings" title="설정"><i data-ic="gear"></i><span>설정</span></button>
       <div class="spacer"></div>
       <div class="status" id="status">
@@ -47,6 +48,59 @@
           </div>
         </div>
         <div class="grid" id="grid"></div>
+      </section>
+      <section class="page pad" id="view-hub">
+        <div class="page-head">
+          <div>
+            <h2>테스터</h2>
+            <p>AxNox Hub에 연결해 앱을 써 보고 느낀 점을 보냅니다</p>
+          </div>
+        </div>
+        <div class="hub-cols">
+          <div class="card form" id="hub-join">
+            <div class="card-head"><h3>Hub 연결</h3><span class="pill" id="hub-pill">연결 안 됨</span></div>
+            <div id="hub-join-form">
+              <label class="field">
+                <span class="label">초대 코드</span>
+                <input id="hub-code" type="text" spellcheck="false" autocomplete="off" placeholder="XXXX-XXXX-XXXX" maxlength="40">
+                <em class="note">받은 초대 코드는 한 번만 쓸 수 있습니다. 연결하면 이 PC의 Craft에 기억됩니다.</em>
+              </label>
+              <details class="more">
+                <summary>서버 주소</summary>
+                <label class="field">
+                  <input id="hub-server" type="text" spellcheck="false" placeholder="https://…">
+                  <em class="note">비워 두면 기본 AxNox Hub 서버를 씁니다.</em>
+                </label>
+              </details>
+              <div class="form-actions"><button class="btn primary" id="hub-connect"><i data-ic="check"></i><span>연결</span></button></div>
+            </div>
+            <div id="hub-joined" hidden>
+              <p class="hub-who"><b id="hub-tester"></b><span class="note" id="hub-server-text"></span></p>
+              <div class="form-actions"><button class="btn ghost" id="hub-recheck"><i data-ic="refresh"></i><span>다시 확인</span></button><button class="btn ghost" id="hub-disconnect">연결 해제</button></div>
+            </div>
+          </div>
+          <div class="card form" id="hub-fb">
+            <div class="card-head"><h3>피드백 보내기</h3></div>
+            <label class="field">
+              <span class="label">앱</span>
+              <select id="fb-app"></select>
+            </label>
+            <div class="field">
+              <span class="label">종류</span>
+              <div class="seg" id="fb-kind" role="radiogroup">
+                <button type="button" data-kind="bug" role="radio">버그</button>
+                <button type="button" data-kind="idea" role="radio">아이디어</button>
+                <button type="button" data-kind="general" role="radio" class="on" aria-checked="true">일반</button>
+              </div>
+            </div>
+            <label class="field">
+              <span class="label">내용</span>
+              <textarea id="fb-text" rows="7" placeholder="무엇을 하다가 어떤 일이 있었는지, 어떻게 되면 좋겠는지 적어 주세요"></textarea>
+              <em class="note"><span id="fb-count" class="num">0</span> / 20000 · 앱 이름·버전·OS 종류만 함께 보냅니다</em>
+            </label>
+            <div class="form-actions"><button class="btn primary" id="fb-send"><i data-ic="send"></i><span>보내기</span></button></div>
+          </div>
+        </div>
       </section>
       <section class="page pad" id="view-settings">
         <div class="page-head">

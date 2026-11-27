@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust (core lib + Tauri 2 shell), vanilla JS UI, GitHub Actions.
 
-**Spec:** `docs/superpowers/specs/2026-11-28-craft-macos-design.md`
+**Spec:** `docs/Plans/2026-11-28_craft-macos_spec.md`
 
 ## Global Constraints
 - macOS minimum `11.0`; target `universal-apple-darwin`; ad-hoc signing `"-"`.

@@ -39,16 +39,25 @@ fn versions_compare_numerically() {
 
 #[test]
 fn merge_marks_install_state_and_keeps_unlisted_installed_apps() {
-    let cat = Catalog { apps: vec![app("mail", "AxNox Mail", "0.2.0"), app("focus", "AxNox Focus", "0.7.1"), app("memo", "AxNox Memo", "1.0.0")] };
-    let views = merge(&cat, &[inst("AxNox Mail", "0.1.0"), inst("axnox focus", "0.7.1"), inst("AxNox Sounds", "0.3.0")]);
+    let cat = Catalog { apps: vec![app("mail", "AxNox Mail", "0.2.0"), app("focus", "AxNox Focus", "0.7.1"), app("switch", "AxNox Switch", "0.1.0")] };
+    let views = merge(&cat, &[inst("AxNox Mail", "0.1.0"), inst("axnox focus", "0.7.1"), inst("AxNox Memo Lite", "0.3.0")]);
     let st = |id: &str| views.iter().find(|v| v.id == id).unwrap().status;
     assert_eq!(st("mail"), Status::Update);
     assert_eq!(st("focus"), Status::Installed);
-    assert_eq!(st("memo"), Status::NotInstalled);
-    let sounds = views.iter().find(|v| v.name == "AxNox Sounds").expect("installed but unlisted app still shown");
-    assert_eq!(sounds.id, "local:AxNox Sounds");
-    assert!(!sounds.in_catalog && sounds.latest.is_none());
+    assert_eq!(st("switch"), Status::NotInstalled);
+    let lite = views.iter().find(|v| v.name == "AxNox Memo Lite").expect("installed but unlisted app still shown");
+    assert_eq!(lite.id, "local:AxNox Memo Lite");
+    assert!(!lite.in_catalog && lite.latest.is_none());
     assert_eq!(views.len(), 4);
+}
+
+#[test]
+fn private_apps_are_hidden_even_when_listed_or_installed() {
+    let cat = Catalog { apps: vec![app("mail", "AxNox Mail", "0.2.0"), app("sounds", "AxNox Sounds", "0.3.6")] };
+    let views = merge(&cat, &[inst("axnox sounds", "0.3.6"), inst("AxNox Mail", "0.2.0")]);
+    assert!(axnox_craft::is_private("AxNox Sounds"));
+    assert!(views.iter().all(|v| !v.name.eq_ignore_ascii_case("AxNox Sounds")));
+    assert_eq!(views.len(), 1);
 }
 
 #[test]
@@ -146,7 +155,7 @@ fn download_installer_keeps_verified_file_and_drops_bad_one() {
 fn registry_helpers() {
     assert_eq!(installed::unquote("\"C:\\A B\\x.exe\""), "C:\\A B\\x.exe");
     assert!(installed::is_axnox("AxNox Mail", ""));
-    assert!(installed::is_axnox("Claude Account Launcher", "axnox"));
+    assert!(installed::is_axnox("Some Tool", "axnox"));
     assert!(!installed::is_axnox("Steam", "Valve"));
 }
 

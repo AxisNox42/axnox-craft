@@ -14,6 +14,8 @@ pub struct AppState {
     pub catalog: Mutex<Catalog>,
     /// Ids with an install/uninstall running.
     pub busy: Mutex<HashSet<String>>,
+    /// AxNox Hub connection (`hub.json`): server and tester token.
+    pub hub: Mutex<axnox_craft::hub::HubConfig>,
 }
 
 /// Where installers are downloaded to.
@@ -35,6 +37,7 @@ pub fn run() {
         .setup(|app| {
             let dir = datadir::resolve(app.handle(), "AxNox Craft")?;
             let settings = axnox_craft::settings::load(&dir);
+            let hub = axnox_craft::hub::load(&dir);
             // A self-update leaves its setup file behind (it was running when Craft quit).
             std::thread::spawn(|| axnox_craft::ops::clean_temp(&temp_dir()));
             app.manage(AppState {
@@ -42,6 +45,7 @@ pub fn run() {
                 settings: Mutex::new(settings),
                 catalog: Mutex::new(Catalog::default()),
                 busy: Mutex::new(HashSet::new()),
+                hub: Mutex::new(hub),
             });
             Ok(())
         })
@@ -53,6 +57,10 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
             commands::open_url,
+            commands::hub_status,
+            commands::hub_connect,
+            commands::hub_disconnect,
+            commands::hub_feedback,
         ])
         .run(tauri::generate_context!())
         .expect("error while running AxNox Craft");

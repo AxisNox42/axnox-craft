@@ -3,6 +3,7 @@
 pub mod catalog;
 pub mod download;
 pub mod github;
+pub mod hub;
 pub mod installed;
 pub mod mac;
 pub mod model;
@@ -15,12 +16,21 @@ use model::{AppView, Catalog, Installed, Status};
 /// Craft's own product name (its key in the uninstall list and in the catalog).
 pub const SELF_NAME: &str = "AxNox Craft";
 
+/// Private apps: personal-use only, never distributed or shown by Craft — not even when the
+/// catalog lists them or they are installed on this PC. `tools/publish.ps1` refuses them too.
+pub const PRIVATE_APPS: &[&str] = &["AxNox Sounds"];
+
+/// Whether `name` (a product name) is one of [`PRIVATE_APPS`].
+pub fn is_private(name: &str) -> bool {
+    PRIVATE_APPS.iter().any(|p| p.eq_ignore_ascii_case(name.trim()))
+}
+
 /// Joins the catalog with what is installed. Installed AxNox apps that the catalog does not list
 /// (or every installed app, when the catalog could not be read) still show up so they can be
-/// launched and removed.
+/// launched and removed. [`PRIVATE_APPS`] are left out either way.
 pub fn merge(catalog: &Catalog, installed: &[Installed]) -> Vec<AppView> {
     let mut out = Vec::new();
-    for app in &catalog.apps {
+    for app in catalog.apps.iter().filter(|a| !is_private(&a.name)) {
         let inst = installed.iter().find(|i| i.name.eq_ignore_ascii_case(&app.name));
         let status = match inst {
             None => Status::NotInstalled,
@@ -42,7 +52,7 @@ pub fn merge(catalog: &Catalog, installed: &[Installed]) -> Vec<AppView> {
             available: !app.url.trim().is_empty(),
         });
     }
-    for i in installed {
+    for i in installed.iter().filter(|i| !is_private(&i.name)) {
         if catalog.apps.iter().any(|a| a.name.eq_ignore_ascii_case(&i.name)) {
             continue;
         }
