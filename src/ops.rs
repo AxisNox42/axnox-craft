@@ -69,6 +69,7 @@ pub fn install(app: &CatalogApp, install_root: &str, temp: &Path, report: Report
     let dest = download_installer(app, temp, report)?;
     report("install", 1.0, if existing.is_some() { "업데이트 설치 중" } else { "설치 중" });
     let result = run_installer(&dest, target_dir(app, existing.as_ref(), install_root).as_deref())
+        .map_err(|code| installer_error(&app.name, code))
         .and_then(|_| match crate::installed::find(&app.name) {
             Some(_) => Ok(()),
             None => Err("설치가 끝났지만 설치된 앱을 찾지 못했습니다. 설치 파일을 직접 실행해 보세요".into()),
@@ -117,19 +118,32 @@ fn spawn_detached(_exe: &Path, _args: &str) -> Result<(), String> {
     Err("이 운영체제에서는 설치할 수 없습니다".into())
 }
 
+/// Why the installer failed, in words the user can act on. `code` is the installer exit code, or
+/// `None` when it could not be started. NSIS exits with 2 when it aborts, which for an update almost
+/// always means the app is still running and could not be closed (e.g. AxNox Focus with process
+/// protection on).
+pub fn installer_error(name: &str, code: Option<i32>) -> String {
+    match code {
+        Some(2) => format!(
+            "{name}이(가) 실행 중이라 바꾸지 못했습니다. {name}을(를) 완전히 종료한 뒤 다시 업데이트하세요 \
+             (트레이에 남아 있으면 트레이 메뉴나 앱 설정에서 종료)"
+        ),
+        Some(c) => format!("설치가 실패했습니다 (종료 코드 {c})"),
+        None => "설치 파일을 실행하지 못했습니다".into(),
+    }
+}
+
+/// Runs the installer silently. Err carries the exit code (None: it did not start / no code).
 #[cfg(windows)]
-fn run_installer(exe: &Path, dir: Option<&str>) -> Result<(), String> {
+fn run_installer(exe: &Path, dir: Option<&str>) -> Result<(), Option<i32>> {
     use std::os::windows::process::CommandExt;
-    let status = Command::new(exe)
-        .raw_arg(installer_args(dir))
-        .status()
-        .map_err(|e| format!("설치 파일을 실행하지 못했습니다: {e}"))?;
-    if status.success() { Ok(()) } else { Err(format!("설치가 실패했습니다 (종료 코드 {})", status.code().unwrap_or(-1))) }
+    let status = Command::new(exe).raw_arg(installer_args(dir)).status().map_err(|_| None)?;
+    if status.success() { Ok(()) } else { Err(Some(status.code().unwrap_or(-1))) }
 }
 
 #[cfg(not(windows))]
-fn run_installer(_exe: &Path, _dir: Option<&str>) -> Result<(), String> {
-    Err("이 운영체제에서는 설치할 수 없습니다".into())
+fn run_installer(_exe: &Path, _dir: Option<&str>) -> Result<(), Option<i32>> {
+    Err(None)
 }
 
 #[allow(unreachable_code)]

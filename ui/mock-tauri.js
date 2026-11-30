@@ -101,7 +101,48 @@
       return { ...settings };
     },
     open_url: () => null,
+    // UI packs. ?packs=empty: no packs on the server.
+    ui_local: async ({ app }) => (await delay(120), uiLocal(app)),
+    ui_reset: async ({ app }) => (delete uiDirs[app], uiLocal(app)),
+    ui_open_folder: () => null,
+    ui_packs: async ({ app }) => {
+      await delay(350);
+      if (!hubToken) throw '먼저 초대 코드로 Hub에 연결하세요';
+      return q.get('packs') === 'empty' ? [] : packs.filter((p) => p.app === app);
+    },
+    ui_install: async ({ id }) => {
+      await delay(600);
+      const p = packs.find((x) => x.id === id);
+      if (!p) throw 'UI 팩을 받지 못했습니다: 팩이 없습니다 (이미 지워졌을 수 있어요)';
+      p.downloads++;
+      uiDirs[p.app] = { files: p.files, name: p.name, description: p.description };
+      return uiLocal(p.app);
+    },
+    ui_upload: async ({ app, name, description }) => {
+      await delay(600);
+      const d = uiDirs[app];
+      if (!d || !d.files.length) throw '폴더가 비어 있습니다. 바꿀 파일을 먼저 넣어 주세요';
+      if (!name.trim()) throw '팩 이름을 1~60자로 적어 주세요';
+      const id = Math.max(0, ...packs.map((p) => p.id)) + 1;
+      packs.unshift({ id, author: 1, app, name: name.trim(), description: description.trim(), size: 5200, has_script: d.files.some((f) => /\.(js|html)$/.test(f)), downloads: 0, created: Date.now() / 1000, mine: true, files: d.files });
+      return id;
+    },
+    ui_delete_pack: async ({ id }) => {
+      await delay(300);
+      packs = packs.filter((p) => p.id !== id);
+    },
   };
+
+  const uiDirs = { mail: { files: ['app.css', 'pack.json'], name: '파란 메일', description: '' } };
+  const uiLocal = (app) => {
+    const d = uiDirs[app];
+    return { app, dir: `C:\\Users\\me\\AppData\\Roaming\\AxNox\\ui\\${app}`, files: d ? d.files : [], disabled: false, name: d ? d.name : '', description: d ? d.description : '' };
+  };
+  let packs = [
+    { id: 3, author: 2, app: 'craft', name: '종이 라이트', description: '밝은 종이 톤 바탕에 글자를 조금 크게', size: 6400, has_script: false, downloads: 12, created: 1795700000, mine: false, files: ['base.css', 'app.css'] },
+    { id: 2, author: 1, app: 'craft', name: '내 보라', description: '', size: 2100, has_script: false, downloads: 3, created: 1795600000, mine: true, files: ['base.css'] },
+    { id: 1, author: 4, app: 'craft', name: '카드 두 줄 배치', description: '카드 목록을 두 줄로, 설치 버튼을 위로', size: 31000, has_script: true, downloads: 5, created: 1795500000, mine: false, files: ['app.css', 'main.js'] },
+  ];
 
   window.__TAURI__ = {
     core: {

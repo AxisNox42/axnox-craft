@@ -1,3 +1,4 @@
+mod ui_custom;
 mod commands;
 mod datadir;
 
@@ -61,7 +62,14 @@ pub fn run() {
             commands::hub_connect,
             commands::hub_disconnect,
             commands::hub_feedback,
+            commands::ui_local,
+            commands::ui_reset,
+            commands::ui_open_folder,
+            commands::ui_packs,
+            commands::ui_install,
+            commands::ui_upload,
+            commands::ui_delete_pack,
         ])
-        .run(tauri::generate_context!())
+        .run({ let mut ctx = tauri::generate_context!(); ui_custom::apply(&mut ctx, "craft"); ctx })
         .expect("error while running AxNox Craft");
 }

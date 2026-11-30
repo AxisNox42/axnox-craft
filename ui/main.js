@@ -14,9 +14,9 @@ function fmtSize(n) {
 }
 
 const TITLES = {
-  all: ['전체 앱', 'AxNox 시리즈 앱을 설치하고 최신으로 유지합니다'],
-  installed: ['설치됨', '이 PC에 설치된 AxNox 앱'],
-  update: ['업데이트', '새 버전이 나온 앱'],
+  all: ['전체 앱', ''],
+  installed: ['설치됨', '이 PC에 설치된 AxNox 앱이에요'],
+  update: ['업데이트', ''],
 };
 
 const state = {
@@ -99,18 +99,29 @@ function visibleApps() {
 }
 
 function logo(a) {
-  return a.icon ? `<img src="${esc(a.icon)}" alt="">` : ic('box');
+  return appIcon(a.name, a.icon ? esc(a.icon) : null);
 }
 
-function metaHtml(a) {
-  const size = a.status !== 'installed' && a.size ? `<span class="num">${fmtSize(a.size)}</span>` : '';
-  if (a.status === 'update') return `<span class="pill work">업데이트</span><span class="num">v${esc(a.installed)} → v${esc(a.latest)}</span>${size}`;
-  if (a.status === 'installed') {
-    const ver = `<span class="num">v${esc(a.installed)}</span>`;
-    return `<span class="pill ok">${ic('check')}설치됨</span>${ver}${a.in_catalog ? '' : '<span>목록에 없는 앱</span>'}`;
-  }
-  if (a.available === false) return `<span class="pill">Mac 버전 준비 중</span><span class="num">v${esc(a.latest)}</span>`;
-  return `<span class="pill">새 앱</span><span class="num">v${esc(a.latest)}</span>${size}`;
+/** Version line under the app name: "0.1.0 → 0.2.0 · 3.9 MB". */
+function verHtml(a) {
+  const size = a.status !== 'installed' && a.size ? ` · ${fmtSize(a.size)}` : '';
+  if (a.status === 'update') return `${esc(a.installed)} → ${esc(a.latest)}${size}`;
+  if (a.status === 'installed') return `${esc(a.installed)}${a.in_catalog ? ' · 최신' : ''}`;
+  return `${esc(a.latest)}${size}`;
+}
+
+/** Status tag next to the buttons. */
+function tagHtml(a) {
+  if (a.status === 'update') return `<span class="tag up">업데이트 있음</span>`;
+  if (a.status === 'installed') return a.in_catalog ? `<span class="tag ok">설치됨</span>` : `<span class="tag">목록 밖 앱</span>`;
+  if (a.available === false) return `<span class="tag">Mac 버전 준비 중</span>`;
+  return `<span class="tag new">새로 나왔어요</span>`;
+}
+
+function descText(a) {
+  if (a.tagline) return [a.tagline, ''];
+  if (!a.in_catalog) return ['Craft 앱 목록에는 없지만 이 PC에 설치돼 있어요.', ' muted'];
+  return ['아직 소개 글이 없어요.', ' muted'];
 }
 
 function jobHtml(j) {
@@ -131,38 +142,42 @@ function actionsHtml(a) {
     return `<div class="app-actions">${self}</div>`;
   }
   if (a.available === false && a.status === 'not_installed') {
-    return `<div class="app-actions"><button class="btn" disabled title="이 앱은 아직 Mac에서 쓸 수 없습니다">${ic('down')}설치</button></div>`;
+    return `<div class="app-actions"><button class="btn" disabled title="이 앱은 아직 Mac에서 쓸 수 없어요">${ic('down')}설치</button></div>`;
   }
   const main =
     a.status === 'not_installed'
       ? `<button class="btn primary" data-act="install">${ic('down')}설치</button>`
       : a.status === 'update'
-      ? `<button class="btn primary" data-act="install">${ic('up')}업데이트</button><button class="btn" data-act="launch">${ic('play')}실행</button>`
-      : `<button class="btn primary" data-act="launch">${ic('play')}실행</button>`;
-  const remove = a.status !== 'not_installed' ? `<span class="grow"></span><button class="btn ghost sm icon danger" data-act="remove" title="제거">${ic('trash')}</button>` : '';
-  return `<div class="app-actions">${main}${remove}</div>`;
+      ? `<button class="btn" data-act="launch">${ic('play')}실행</button><button class="btn primary" data-act="install">${ic('up')}업데이트</button>`
+      : `<button class="btn" data-act="launch">${ic('play')}실행</button>`;
+  const remove = a.status !== 'not_installed' ? `<button class="btn ghost icon danger" data-act="remove" title="${esc(a.name)} 제거" aria-label="${esc(a.name)} 제거">${ic('trash')}</button>` : '';
+  return `<div class="app-actions">${remove}${main}</div>`;
 }
 
 function cardHtml(a, i) {
   const j = state.jobs[a.id];
-  const err = j && j.phase === 'error' ? `<div class="meta"><span class="pill bad">${esc(j.message)}</span></div>` : '';
-  return `<article class="card lift app" data-id="${esc(a.id)}">
-    <div class="app-top">
-      <div class="logo">${logo(a)}</div>
-      <div class="app-name"><h3>${esc(a.name)}</h3><p title="${esc(a.description || a.tagline)}">${esc(a.tagline || '설명 없음')}</p></div>
+  const err = j && j.phase === 'error' ? `<div class="app-err">${esc(j.message)}</div>` : '';
+  const [desc, muted] = descText(a);
+  return `<article class="card app" data-id="${esc(a.id)}" style="--app:${appColor(a.name)}">
+    <div class="app-head">
+      ${logo(a)}
+      <div class="app-name"><h3>${esc(a.name)}</h3><div class="ver num">${verHtml(a)}</div></div>
+      ${tagHtml(a)}
     </div>
-    <div class="meta">${metaHtml(a)}</div>
-    ${err}
-    ${busy(a.id) ? jobHtml(j) : actionsHtml(a)}
+    <div class="app-body">
+      <p class="desc${muted}" title="${esc(a.description || a.tagline)}">${esc(desc)}</p>
+      ${err}
+      ${busy(a.id) ? jobHtml(j) : actionsHtml(a)}
+    </div>
   </article>`;
 }
 
 function emptyHtml() {
-  if (state.loading && !state.apps.length) return `<div class="empty">불러오는 중…</div>`;
-  if (state.query) return `<div class="empty">"${esc(state.query)}"에 맞는 앱이 없습니다</div>`;
-  if (state.filter === 'update') return `<div class="empty">${ic('check')}모든 앱이 최신입니다</div>`;
-  if (state.filter === 'installed') return `<div class="empty">아직 설치한 앱이 없습니다</div>`;
-  return `<div class="empty">${ic('box')}보여줄 앱이 없습니다<button class="btn sm" data-go="settings">앱 목록 주소 확인</button></div>`;
+  if (state.loading && !state.apps.length) return `<div class="empty">앱 목록을 받아오는 중이에요…</div>`;
+  if (state.query) return `<div class="empty">"${esc(state.query)}"과(와) 이름이 맞는 앱이 없어요</div>`;
+  if (state.filter === 'update') return `<div class="empty">${ic('check')}설치한 앱이 모두 최신이에요</div>`;
+  if (state.filter === 'installed') return `<div class="empty">아직 설치한 앱이 없어요<button class="btn sm" data-go="all">전체 앱 보기</button></div>`;
+  return `<div class="empty">${ic('box')}앱 목록을 받지 못했어요<button class="btn sm" data-go="settings">앱 목록 주소 확인</button></div>`;
 }
 
 function renderGrid() {
@@ -189,13 +204,22 @@ function renderCounts() {
   const cu = $('#cnt-update');
   cu.textContent = updates || '';
   cu.classList.toggle('hot', updates > 0);
-  // Broken icon URL → fall back to the generic box icon.
-  $('#grid').addEventListener('error', (e) => {
-    if (e.target.tagName === 'IMG') e.target.parentElement.innerHTML = ic('box');
-  }, true);
+  renderSummary();
+}
+
+/** "업데이트 3개를 받을 수 있어요 · 합계 30.7 MB  [모두 업데이트]" above the grid. */
+function renderSummary() {
+  const ups = state.apps.filter((a) => a.status === 'update');
   // Craft's own update restarts it, so "update all" leaves it for its own button.
-  const others = n((a) => a.status === 'update' && !a.is_self);
-  $('#btn-update-all').hidden = !(state.filter === 'update' && others > 1);
+  const others = ups.filter((a) => !a.is_self && !busy(a.id));
+  const show = ups.length > 0 && (state.filter === 'all' || state.filter === 'update') && !state.query;
+  $('#sumbar').hidden = !show;
+  if (!show) return;
+  $('#sum-icons').innerHTML = ups.slice(0, 4).map((a) => appIcon(a.name, a.icon ? esc(a.icon) : null)).join('');
+  const total = ups.reduce((s, a) => s + (a.size || 0), 0);
+  const self = ups.some((a) => a.is_self) && others.length ? ' · Craft는 카드에서 따로 업데이트해요' : '';
+  $('#sum-text').innerHTML = `<b>업데이트 ${ups.length}개</b>를 받을 수 있어요${total ? ` · 합계 ${fmtSize(total)}` : ''}${self}`;
+  $('#btn-update-all').hidden = others.length < 1;
 }
 
 function renderStatus() {
@@ -206,13 +230,11 @@ function renderStatus() {
   dot.classList.toggle('live', state.loading || working > 0);
   $('#btn-refresh').classList.toggle('spin', state.loading);
   let text;
-  if (state.loading) text = '확인 중';
-  else if (working) text = `작업 ${working}개 진행 중`;
-  else if (state.error) text = '목록 오류';
-  else {
-    const u = state.apps.filter((a) => a.status === 'update').length;
-    text = u ? `업데이트 ${u}개` : '모두 최신';
-  }
+  if (state.loading) text = '새 버전 확인 중';
+  else if (working) text = `${working}개 설치하는 중`;
+  else if (state.error) text = '목록을 받지 못했어요';
+  else text = `${new Date().toTimeString().slice(0, 5)}에 확인했어요`;
+  renderSummary();
   $('#status-text').textContent = text;
 }
 
@@ -389,6 +411,133 @@ async function sendFeedback() {
   }
 }
 
+/* ---------- UI packs ---------- */
+const PACK_APPS = [['craft', 'AxNox Craft'], ['emote', 'AxNox Emote'], ['focus', 'AxNox Focus'], ['mail', 'AxNox Mail'], ['switch', 'AxNox Switch']];
+const packs = { app: 'craft', local: null, list: null, loading: false, busy: false, error: null };
+const packAppName = (k) => (PACK_APPS.find((a) => a[0] === k) || [k, k])[1];
+
+function renderPacks() {
+  const sel = $('#pk-app');
+  if (!sel.options.length) sel.innerHTML = PACK_APPS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+  sel.value = packs.app;
+  const on = !!hub.status?.connected;
+  const l = packs.local;
+  const has = !!(l && l.files.length);
+  $('#pk-local-title').textContent = !has ? '기본 화면 사용 중' : l.disabled ? '내 폴더 (꺼 둠)' : l.name ? `「${l.name}」 적용 중` : '내 폴더 적용 중';
+  $('#pk-local-sub').textContent = l ? (has ? `파일 ${l.files.length}개 · ${l.files.slice(0, 4).join(', ')}${l.files.length > 4 ? ' …' : ''}` : l.dir) : '';
+  $('#pk-local-sub').title = l ? l.dir : '';
+  $('#pk-reset').disabled = !has || packs.busy;
+  $('#pk-upload').disabled = !on || !has || packs.busy;
+  if (l && !$('#pk-name').value && l.name) $('#pk-name').value = l.name;
+
+  const box = $('#pk-list');
+  if (!on) return (box.innerHTML = '<p class="pk-msg">Hub에 연결하면 다른 테스터가 올린 팩을 받을 수 있습니다.</p>');
+  if (packs.loading && !packs.list) return (box.innerHTML = '<p class="pk-msg">불러오는 중…</p>');
+  if (packs.error) return (box.innerHTML = `<p class="pk-msg">${esc(packs.error)}</p>`);
+  if (!packs.list || !packs.list.length) return (box.innerHTML = `<p class="pk-msg">아직 ${esc(packAppName(packs.app))} 팩이 없습니다. 첫 팩을 올려 보세요.</p>`);
+  box.innerHTML = packs.list
+    .map(
+      (p) => `<div class="pk-row" data-id="${p.id}">
+      <div class="pk-info">
+        <b>${esc(p.name)}${p.has_script ? '<span class="pk-js" title="앱 권한으로 실행되는 코드(.js/.html)가 들어 있습니다">코드 포함</span>' : ''}</b>
+        ${p.description ? `<span class="desc">${esc(p.description)}</span>` : ''}
+        <span class="pk-meta">${p.mine ? '내가 올림' : `테스터 #${p.author}`} · ${fmtSize(Math.round((p.size * 3) / 4))} · 받은 수 ${p.downloads}</span>
+      </div>
+      <div class="pk-acts">
+        ${p.mine ? '<button class="btn ghost sm icon danger" data-pk="delete" title="내 팩 지우기" aria-label="내 팩 지우기"><i data-ic="trash"></i></button>' : ''}
+        <button class="btn sm" data-pk="install" ${packs.busy ? 'disabled' : ''}><i data-ic="down"></i><span>설치</span></button>
+      </div>
+    </div>`,
+    )
+    .join('');
+  hydrateIcons(box);
+}
+
+async function loadPacks() {
+  const app = packs.app;
+  packs.error = null;
+  packs.loading = true;
+  renderPacks();
+  try {
+    packs.local = await api.invoke('ui_local', { app });
+    if (hub.status?.connected) packs.list = await api.invoke('ui_packs', { app });
+  } catch (e) {
+    if (app === packs.app) packs.error = errText(e);
+  } finally {
+    packs.loading = false;
+    if (app === packs.app) renderPacks();
+  }
+}
+
+async function packAction(act, p) {
+  const name = packAppName(p.app);
+  if (act === 'install') {
+    const has = packs.local && packs.local.files.length;
+    let text = `${name}의 화면 폴더를 「${p.name}」 팩 파일로 바꿉니다.`;
+    if (has) text += ' 지금 폴더에 있는 파일은 지워집니다.';
+    if (p.has_script) text += '\n\n이 팩에는 앱 권한으로 실행되는 코드(.js/.html)가 들어 있습니다. 메일 읽기·앱 설치처럼 그 앱이 할 수 있는 일을 모두 할 수 있으니, 믿을 수 있는 사람이 만든 팩만 설치하세요.';
+    if (!(await confirmBox('UI 팩 설치', text, '설치'))) return;
+  } else if (!(await confirmBox('내 팩 지우기', `Hub에서 「${p.name}」 팩을 지웁니다. 이미 받은 사람의 화면은 그대로입니다.`, '지우기'))) return;
+  packs.busy = true;
+  renderPacks();
+  try {
+    if (act === 'install') {
+      packs.local = await api.invoke('ui_install', { id: p.id });
+      p.downloads++;
+      toast(`${name}을(를) 다시 켜면 적용됩니다`);
+    } else {
+      await api.invoke('ui_delete_pack', { id: p.id });
+      packs.list = packs.list.filter((x) => x.id !== p.id);
+      toast('팩을 지웠습니다');
+    }
+    hideError();
+  } catch (e) {
+    showError(errText(e));
+  } finally {
+    packs.busy = false;
+    renderPacks();
+  }
+}
+
+async function packReset() {
+  const name = packAppName(packs.app);
+  if (!(await confirmBox('기본 화면으로', `${name}의 화면 폴더를 지웁니다. 앱을 다시 켜면 기본 화면으로 돌아갑니다.`, '기본으로'))) return;
+  try {
+    packs.local = await api.invoke('ui_reset', { app: packs.app });
+    toast(`${name}을(를) 다시 켜면 기본 화면이 됩니다`);
+  } catch (e) {
+    showError(errText(e));
+  }
+  renderPacks();
+}
+
+async function packUpload() {
+  const name = $('#pk-name').value.trim();
+  if (!name) {
+    showError('팩 이름을 적어 주세요');
+    return $('#pk-name').focus();
+  }
+  const files = packs.local ? packs.local.files : [];
+  const js = files.some((f) => /\.(js|html)$/.test(f));
+  const text = `${packAppName(packs.app)} 화면 폴더의 파일 ${files.length}개를 「${name}」(으)로 Hub에 올립니다. 다른 테스터가 받아 쓸 수 있습니다.` + (js ? '\n\n코드(.js/.html)가 들어 있어 받는 사람에게 경고가 표시됩니다.' : '');
+  if (!(await confirmBox('UI 팩 올리기', text, '올리기'))) return;
+  packs.busy = true;
+  renderPacks();
+  try {
+    await api.invoke('ui_upload', { app: packs.app, name, description: $('#pk-desc').value });
+    $('#pk-desc').value = '';
+    $('#pk-share').open = false;
+    hideError();
+    toast('UI 팩을 올렸습니다');
+    packs.list = await api.invoke('ui_packs', { app: packs.app });
+  } catch (e) {
+    showError(errText(e));
+  } finally {
+    packs.busy = false;
+    renderPacks();
+  }
+}
+
 /* ---------- navigation ---------- */
 const PAGES = { settings: '#view-settings', hub: '#view-hub' };
 function go(filter) {
@@ -399,7 +548,8 @@ function go(filter) {
   if (filter === 'settings') loadSettings();
   else if (filter === 'hub') {
     renderHub();
-    hubCall('hub_status');
+    renderPacks();
+    hubCall('hub_status').then(loadPacks);
   } else render();
 }
 
@@ -440,6 +590,32 @@ function bind() {
     $('#fb-send').disabled = !hub.status?.connected || hub.sending || !e.target.value.trim();
   });
   $('#fb-send').addEventListener('click', sendFeedback);
+  $('#pk-app').addEventListener('change', (e) => {
+    packs.app = e.target.value;
+    packs.list = null;
+    packs.local = null;
+    $('#pk-name').value = '';
+    loadPacks();
+  });
+  $('#pk-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pk]');
+    const p = b && packs.list.find((x) => x.id === Number(b.closest('.pk-row').dataset.id));
+    if (p && !packs.busy) packAction(b.dataset.pk, p);
+  });
+  $('#pk-folder').addEventListener('click', async () => {
+    try {
+      await api.invoke('ui_open_folder', { app: packs.app });
+      setTimeout(loadPacks, 400);
+    } catch (e) {
+      showError(errText(e));
+    }
+  });
+  $('#pk-reset').addEventListener('click', packReset);
+  $('#pk-upload').addEventListener('click', packUpload);
+  $('#pk-guide').addEventListener('click', (e) => {
+    e.preventDefault();
+    api.invoke('open_url', { url: 'https://github.com/AxisNox42/axnox-ui#readme' }).catch((x) => showError(errText(x)));
+  });
   $('#set-save').addEventListener('click', () => saveSettings(false));
   $('#set-reset').addEventListener('click', () => saveSettings(true));
   $('#btn-min').addEventListener('click', () => api.win().minimize());
@@ -448,10 +624,20 @@ function bind() {
   window.addEventListener('focus', () => {
     // Apps installed or removed outside Craft show up when the window comes back.
     if (!Object.keys(state.jobs).some(busy)) refresh();
+    // Files dropped into a UI folder show up when the window comes back.
+    if (state.filter === 'hub' && !packs.busy) api.invoke('ui_local', { app: packs.app }).then((l) => ((packs.local = l), renderPacks())).catch(() => {});
   });
 }
 
 hydrateIcons();
+hydrateAppIcons();
+// Broken catalog icon URL → fall back to the built-in mark / letter tile.
+$('#grid').addEventListener('error', (e) => {
+  if (e.target.tagName !== 'IMG') return;
+  const card = e.target.closest('.app');
+  const a = card && state.apps.find((x) => x.id === card.dataset.id);
+  if (a) e.target.parentElement.outerHTML = appIcon(a.name);
+}, true);
 bind();
 // The nav dot shows whether this PC is joined as a tester.
 // A revoked token is forgotten by this check, so say why (offline errors stay quiet here).

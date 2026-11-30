@@ -8,6 +8,7 @@ pub mod installed;
 pub mod mac;
 pub mod model;
 pub mod ops;
+pub mod packs;
 pub mod settings;
 pub mod version;
 

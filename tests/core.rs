@@ -56,6 +56,7 @@ fn private_apps_are_hidden_even_when_listed_or_installed() {
     let cat = Catalog { apps: vec![app("mail", "AxNox Mail", "0.2.0"), app("sounds", "AxNox Sounds", "0.3.6")] };
     let views = merge(&cat, &[inst("axnox sounds", "0.3.6"), inst("AxNox Mail", "0.2.0")]);
     assert!(axnox_craft::is_private("AxNox Sounds"));
+    assert!(!axnox_craft::is_private("AxNox Video"), "Video is distributed since 0.3.0");
     assert!(views.iter().all(|v| !v.name.eq_ignore_ascii_case("AxNox Sounds")));
     assert_eq!(views.len(), 1);
 }
@@ -294,4 +295,12 @@ fn self_bundle_refuses_volumes() {
     assert!(mac::self_update_blocked(Path::new("/Volumes/AxNox Craft/AxNox Craft.app")).unwrap().contains("응용 프로그램 폴더로 옮긴 뒤"));
     assert!(mac::self_update_blocked(Path::new("/private/var/folders/x/AppTranslocation/ABC/d/AxNox Craft.app")).is_some());
     assert!(mac::self_update_blocked(Path::new("/Applications/AxNox Craft.app")).is_none());
+}
+
+#[test]
+fn installer_error_explains_running_app() {
+    let m = ops::installer_error("AxNox Focus", Some(2));
+    assert!(m.contains("AxNox Focus") && m.contains("실행 중") && m.contains("종료"), "{m}");
+    assert_eq!(ops::installer_error("AxNox Mail", Some(5)), "설치가 실패했습니다 (종료 코드 5)");
+    assert_eq!(ops::installer_error("AxNox Mail", None), "설치 파일을 실행하지 못했습니다");
 }

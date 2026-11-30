@@ -240,3 +240,77 @@ pub async fn hub_feedback(app: AppHandle, state: State<'_, AppState>, feedback: 
     let server = c.server_or_default();
     tauri::async_runtime::spawn_blocking(move || hub::send_feedback(&server, &c.token, body)).await.map_err(|e| e.to_string())?
 }
+
+// ----- UI packs (app UI override folders + AxNox Hub sharing) -------------------------------------
+
+use axnox_craft::packs::{self, LocalUi};
+
+/// Server and token, or the "join first" error.
+fn hub_token(state: &AppState) -> Result<(String, String), String> {
+    let c = hub_config(state)?;
+    if c.token.is_empty() {
+        return Err("먼저 초대 코드로 Hub에 연결하세요".into());
+    }
+    Ok((c.server_or_default(), c.token))
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn ui_local(app: String) -> Result<LocalUi, String> {
+    let dir = packs::ui_dir(&app)?;
+    Ok(packs::local(&app, &dir))
+}
+
+#[tauri::command]
+pub fn ui_reset(app: String) -> Result<LocalUi, String> {
+    let dir = packs::ui_dir(&app)?;
+    packs::reset(&dir)?;
+    Ok(packs::local(&app, &dir))
+}
+
+/// Opens the override folder in the file manager, creating it first.
+#[tauri::command]
+pub fn ui_open_folder(handle: AppHandle, app: String) -> Result<(), String> {
+    let dir = packs::ui_dir(&app)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("폴더를 만들지 못했습니다: {e}"))?;
+    handle.opener().open_path(dir.display().to_string(), None::<&str>).map_err(|e| format!("폴더를 열지 못했습니다: {e}"))
+}
+
+#[tauri::command]
+pub async fn ui_packs(state: State<'_, AppState>, app: String) -> Result<serde_json::Value, String> {
+    let (server, token) = hub_token(&state)?;
+    blocking(move || packs::list(&server, &token, &app)).await
+}
+
+/// Downloads a pack and puts it in its app's folder. Returns the folder's new state.
+#[tauri::command]
+pub async fn ui_install(state: State<'_, AppState>, id: i64) -> Result<LocalUi, String> {
+    let (server, token) = hub_token(&state)?;
+    blocking(move || {
+        let (info, files) = packs::fetch(&server, &token, id)?;
+        let app = info["app"].as_str().unwrap_or_default().to_string();
+        let dir = packs::ui_dir(&app)?;
+        packs::install(&dir, &files)?;
+        Ok(packs::local(&app, &dir))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn ui_upload(state: State<'_, AppState>, app: String, name: String, description: String) -> Result<i64, String> {
+    let (server, token) = hub_token(&state)?;
+    blocking(move || {
+        let body = packs::pack_body(&app, &packs::ui_dir(&app)?, &name, &description)?;
+        packs::upload(&server, &token, &body)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn ui_delete_pack(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    let (server, token) = hub_token(&state)?;
+    blocking(move || packs::delete(&server, &token, id)).await
+}

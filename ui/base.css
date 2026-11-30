@@ -1,56 +1,54 @@
+/* AxNox 공통 토큰 v2 (2026-11-28, 시안 A "불투명 단계 면 + 앱 색") — 기준: 루트 README.md §2 */
 :root{
-  --bg:#0c0c10;
-  --glass:rgba(255,255,255,.05);
-  --glass-hi:rgba(255,255,255,.08);
-  --line:rgba(255,255,255,.10);
-  --accent:rgba(160,180,255,.35);
-  --accent-solid:#a0b4ff;
-  --text:rgba(255,255,255,.92);
-  --text-2:rgba(255,255,255,.55);
-  --text-3:rgba(255,255,255,.32);
-  --danger:#ff8a8a;
-  --ok:#8fd9b0;
-  --accent-tint:rgba(160,180,255,.10);
-  --accent-tint-2:rgba(160,180,255,.08);
-  --pulse:160,180,255;
-  --danger-line:rgba(255,138,138,.35);
-  --danger-tint:rgba(255,138,138,.08);
-  --ok-line:rgba(143,217,176,.35);
-  --menu-bg:#16161c;
-  --on-color:#0c0c10;
+  /* 면: 투명도 대신 불투명 단계 (아래로 갈수록 위에 떠 있음) */
+  --bg:#121315;          /* 창 바탕, 본문 */
+  --s1:#1a1b1e;          /* 사이드바, 카드, 입력 */
+  --s2:#222428;          /* 요약 바, 호버, 보조 버튼 */
+  --s3:#2c2e33;          /* 활성 탭, 눌린 면, 메뉴·토스트 */
+  --border:#383a40;      /* 장식 구분선 (면 차이로 구분하는 곳) */
+  --border-strong:#676a73; /* 입력·보조 버튼 테두리 (3:1 이상) */
+  /* 글자: 모두 --s1 위에서 4.5:1 이상 */
+  --text:#f1f1f3;        /* 15.3:1 */
+  --text-2:#b9bbc2;      /* 9.0:1 */
+  --text-3:#90939b;      /* 5.6:1 — 가장 흐린 글자 */
+  /* 시리즈 색 (앱별 색은 icons.js APP_LOOK) */
+  --brand:#f5a524;       /* 이 앱(Craft)의 색 = 주 버튼·선택 표시 */
+  --on-brand:#1a1206;
+  --danger:#ff7a6b;
+  --ok:#4fd18b;
+  --focus:#ffd28a;       /* 키보드 포커스 링 */
+  --scrim:rgba(8,8,10,.72);
   --scheme:dark;
   --font-default:"Pretendard","Segoe UI","Malgun Gothic",system-ui,sans-serif;
   --font-ui:var(--font-default);
-  --r:12px;
+  --r-s:6px; --r-m:10px; --r-l:16px;
   --ease:cubic-bezier(.2,.8,.2,1);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
-html,body{background:var(--bg);color:var(--text);font:13px/1.5 var(--font-ui);-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+html,body{background:var(--bg);color:var(--text);font:14px/1.55 var(--font-ui);-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-input{font:inherit;color:inherit}
-.label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}
+input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.label{font-size:13px;font-weight:600;color:var(--text-2)}
 
-.card{
-  background:var(--glass);
-  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-  border:1px solid var(--line);
-  border-radius:var(--r);
-  transition:transform .28s var(--ease),border-color .28s var(--ease),background .28s var(--ease);
-}
-.card.lift:hover{transform:translateY(-3px);border-color:var(--accent);background:var(--glass-hi)}
+.card{background:var(--s1);border:1px solid var(--border);border-radius:var(--r-l)}
 
-.btn{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border:1px solid var(--line);border-radius:8px;background:var(--glass);color:var(--text-2);transition:all .22s var(--ease)}
-.btn:hover{border-color:var(--accent);color:var(--text);transform:translateY(-1px)}
-.btn.primary{color:var(--text);border-color:var(--accent)}
-.btn.primary:hover{background:var(--accent)}
-.btn.ghost{border-color:transparent;background:none}
-.btn.ghost:hover{border-color:var(--line)}
-.btn.danger:hover{border-color:var(--danger-line);color:var(--danger)}
-.btn.sm{padding:4px 10px;font-size:12px}
-.btn svg{width:14px;height:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:38px;padding:0 16px;border:1px solid var(--border-strong);border-radius:var(--r-m);background:var(--s3);color:var(--text);font-weight:600;white-space:nowrap;transition:background .18s var(--ease),border-color .18s var(--ease),filter .18s var(--ease)}
+.btn:hover{background:#363940}
+.btn:disabled{opacity:.55;cursor:default}
+.btn:disabled:hover{background:var(--s3)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{background:none;border-color:transparent;color:var(--text-2)}
+.btn.ghost:hover{background:var(--s2);color:var(--text)}
+.btn.danger:hover{color:var(--danger)}
+.btn.sm{height:32px;padding:0 12px;font-size:13px}
+.btn.icon{width:38px;padding:0}
+.btn.sm.icon{width:32px}
+.btn svg{width:16px;height:16px}
 
-.dot{width:6px;height:6px;border-radius:50%;background:var(--text-3);flex:none}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--text-3);flex:none}
 
-svg.i{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 svg.i.fill{fill:currentColor;stroke:none}

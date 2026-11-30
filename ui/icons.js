@@ -28,3 +28,42 @@ function hydrateIcons(root = document) {
     el.outerHTML = ic(el.dataset.ic);
   });
 }
+
+/* ---- App icons: each AxNox app gets its own colour + mark (README §2.2 앱 색) ---- */
+const APP_LOOK = {
+  'AxNox Craft':  { c: '#f5a524', d: '<path d="M5 17h14v2.5H5z"/><path d="M7.5 10.5h9l1.8 5.5H5.7z"/><rect x="10.2" y="4" width="3.6" height="6" rx="1"/>' },
+  'AxNox Focus':  { c: '#ff6b4a', d: '<circle cx="12" cy="12" r="7.2" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 7.6v4.8l3.2 2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' },
+  'AxNox Mail':   { c: '#3d8bff', d: '<rect x="4.2" y="6.2" width="15.6" height="11.6" rx="2.2" fill="none" stroke="currentColor" stroke-width="2.3"/><path d="M5.5 8.2 12 12.8l6.5-4.6" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>' },
+  'AxNox MD':     { c: '#2fbf71', d: '<path d="M4.5 17V7h2.6l2.4 3.4L11.9 7h2.6v10h-2.6v-5.6l-2.4 3.2-2.4-3.2V17z"/><path d="M16.5 7h2.4v5.4h2l-3.2 4.6-3.2-4.6h2z"/>' },
+  'AxNox Switch': { c: '#19c2b4', d: '<path d="M5 9h11.5l-3-3M19 15H7.5l3 3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' },
+  'AxNox Video':  { c: '#b5d33d', d: '<rect x="4.2" y="5.8" width="15.6" height="12.4" rx="2.4" fill="none" stroke="currentColor" stroke-width="2.3"/><path d="M10.2 9.3v5.4l4.6-2.7z" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>' },
+  'AxNox Sounds': { c: '#e85d9a', d: '<path d="M9 17.5V6.5l10-2v11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><circle cx="6.8" cy="17.5" r="2.4"/><circle cx="16.8" cy="15.5" r="2.4"/>' },
+};
+// Apps we don't know yet: first letter on a colour picked from the name (stable per app).
+const APP_FALLBACK = ['#f5a524', '#ff6b4a', '#3d8bff', '#2fbf71', '#19c2b4', '#e85d9a', '#c79bff', '#9fc23a'];
+
+function appColor(name) {
+  const look = APP_LOOK[name];
+  if (look) return look.c;
+  let h = 0;
+  for (const ch of name || '') h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return APP_FALLBACK[h % APP_FALLBACK.length];
+}
+
+/** Icon tile for an app. AxNox apps always use the built-in mark (the catalog still carries the old
+ *  installer icons for older Craft versions); other apps use the catalog `iconUrl`, else a letter tile. */
+function appIcon(name, iconUrl = null, extra = '') {
+  const c = appColor(name);
+  const look = APP_LOOK[name];
+  if (!look && iconUrl) return `<span class="app-ic img ${extra}" style="--app:${c}"><img src="${iconUrl}" alt=""></span>`;
+  if (look) return `<span class="app-ic ${extra}" style="--app:${c}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor">${look.d}</svg></span>`;
+  const letter = (name || '?').replace(/^AxNox\s*/i, '').trim().charAt(0).toUpperCase() || '?';
+  return `<span class="app-ic letter ${extra}" style="--app:${c}" aria-hidden="true">${letter}</span>`;
+}
+
+/** Replace <i data-app="AxNox Craft"></i> placeholders. */
+function hydrateAppIcons(root = document) {
+  root.querySelectorAll('i[data-app]').forEach((el) => {
+    el.outerHTML = appIcon(el.dataset.app);
+  });
+}

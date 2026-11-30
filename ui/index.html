@@ -10,7 +10,7 @@
 <body>
 <div class="win">
   <div class="titlebar" data-tauri-drag-region>
-    <div class="brand"><i></i><b>AxNox</b> Craft</div>
+    <div class="brand"><i data-app="AxNox Craft"></i><b>AxNox</b> Craft</div>
     <div class="wc">
       <button id="btn-min" title="최소화"><i data-ic="min"></i></button>
       <button id="btn-max" title="최대화"><i data-ic="max"></i></button>
@@ -40,12 +40,16 @@
         <div class="page-head">
           <div>
             <h2 id="apps-title">전체 앱</h2>
-            <p id="apps-sub">AxNox 시리즈 앱을 설치하고 최신으로 유지합니다</p>
+            <p id="apps-sub"></p>
           </div>
           <div class="actions">
-            <input class="search" id="search" type="search" placeholder="앱 검색" autocomplete="off">
-            <button class="btn primary" id="btn-update-all" hidden><i data-ic="up"></i><span>모두 업데이트</span></button>
+            <input class="search" id="search" type="search" placeholder="앱 이름으로 찾기" autocomplete="off">
           </div>
+        </div>
+        <div class="sumbar" id="sumbar" hidden>
+          <div class="stack" id="sum-icons"></div>
+          <p id="sum-text"></p>
+          <button class="btn primary" id="btn-update-all"><i data-ic="down"></i><span>모두 업데이트</span></button>
         </div>
         <div class="grid" id="grid"></div>
       </section>
@@ -100,6 +104,34 @@
             </label>
             <div class="form-actions"><button class="btn primary" id="fb-send"><i data-ic="send"></i><span>보내기</span></button></div>
           </div>
+        </div>
+        <div class="card form" id="packs">
+          <div class="card-head">
+            <div>
+              <h3>UI 팩</h3>
+              <p class="note">앱 화면을 바꾸는 파일 묶음입니다. 받은 팩은 그 앱을 다시 켜면 적용됩니다. <a href="#" id="pk-guide">만드는 법</a></p>
+            </div>
+            <select id="pk-app" aria-label="앱"></select>
+          </div>
+          <div class="pk-local">
+            <div class="pk-local-text">
+              <b id="pk-local-title">기본 화면</b>
+              <span class="note" id="pk-local-sub"></span>
+            </div>
+            <div class="pk-local-actions">
+              <button class="btn ghost sm" id="pk-folder"><i data-ic="box"></i><span>폴더 열기</span></button>
+              <button class="btn ghost sm" id="pk-reset">기본으로</button>
+            </div>
+          </div>
+          <details class="more" id="pk-share">
+            <summary>내 폴더를 팩으로 올리기</summary>
+            <div class="pk-share-form">
+              <label class="field"><span class="label">이름</span><input id="pk-name" type="text" maxlength="60" placeholder="예: 어두운 보라"></label>
+              <label class="field"><span class="label">설명</span><input id="pk-desc" type="text" maxlength="500" placeholder="무엇을 바꿨는지 한 줄로"></label>
+              <div class="form-actions"><button class="btn primary sm" id="pk-upload"><i data-ic="up"></i><span>올리기</span></button></div>
+            </div>
+          </details>
+          <div class="pk-list" id="pk-list" aria-live="polite"></div>
         </div>
       </section>
       <section class="page pad" id="view-settings">
