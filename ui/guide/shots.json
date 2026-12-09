@@ -1,0 +1,15 @@
+{
+  "page": "index.html",
+  "viewport": [1000, 625],
+  "shots": [
+    { "name": "tour-1" },
+    { "name": "tour-2", "focus": "#grid .card.app:nth-child(2)" },
+    { "name": "tour-3", "focus": "#sumbar" },
+    { "name": "tour-4", "focus": ".nav" },
+    { "name": "tour-5", "steps": [{ "click": ".tab[data-filter=settings]" }], "focus": "#guide-help" },
+    { "name": "help-card", "clip": "#grid .card.app:nth-child(2)", "scale": 1.5 },
+    { "name": "help-sumbar", "clip": "#sumbar", "scale": 1.5 },
+    { "name": "help-tester", "steps": [{ "click": ".tab[data-filter=hub]" }], "clip": "#hub-join", "scale": 1.5 },
+    { "name": "help-packs", "query": "hub=1", "steps": [{ "click": ".tab[data-filter=packs]", "after": 800 }], "clip": "#view-packs" }
+  ]
+}

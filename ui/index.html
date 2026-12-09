@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="packs.css">
 <link rel="stylesheet" href="tester.css">
+<link rel="stylesheet" href="guide.css">
 </head>
 <body>
 <div class="win">
@@ -224,6 +225,14 @@
             <button class="btn primary" id="set-save"><i data-ic="check"></i><span>저장</span></button>
           </div>
         </div>
+        <div class="card form guide-card" id="guide-help">
+          <div class="card-head"><h3>도움말</h3></div>
+          <p class="note">처음 켰을 때 본 안내를 다시 보거나, 기능별 사용 방법을 그림과 함께 봅니다. 어디서든 <kbd>F1</kbd>로도 열려요.</p>
+          <div class="form-actions">
+            <button class="btn ghost" data-guide="tour">둘러보기 다시 보기</button>
+            <button class="btn primary" data-guide="help">사용 방법</button>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -266,5 +275,7 @@
 <script src="icons.js"></script>
 <script src="api.js"></script>
 <script src="main.js"></script>
+<script src="guide-data.js"></script>
+<script src="guide.js"></script>
 </body>
 </html>

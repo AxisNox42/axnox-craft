@@ -178,3 +178,4 @@ html,body{height:100%;overflow:hidden}
 /* 색 절제: 앱 색은 아이콘·진행 바에만, 채운 주황 버튼은 화면당 하나(모두 업데이트). 카드 안 주 버튼은 밝은 면 */
 .app .btn.primary{background:var(--text);border-color:var(--text);color:var(--bg)}
 .app .btn.primary:hover{filter:none;background:#ffffff}
+.guide-card{margin-top:16px}.guide-card .note{margin:8px 0 0;line-height:1.6}
