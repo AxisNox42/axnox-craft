@@ -56,7 +56,7 @@ fn private_apps_are_hidden_even_when_listed_or_installed() {
     let cat = Catalog { apps: vec![app("mail", "AxNox Mail", "0.2.0"), app("sounds", "AxNox Sounds", "0.3.6")] };
     let views = merge(&cat, &[inst("axnox sounds", "0.3.6"), inst("AxNox Mail", "0.2.0")]);
     assert!(axnox_craft::is_private("AxNox Sounds"));
-    assert!(!axnox_craft::is_private("AxNox Video"), "Video is distributed since 0.3.0");
+    assert!(axnox_craft::is_private("AxNox Video"), "Video is personal again since Craft 0.5.5");
     assert!(views.iter().all(|v| !v.name.eq_ignore_ascii_case("AxNox Sounds")));
     assert_eq!(views.len(), 1);
 }

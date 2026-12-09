@@ -321,7 +321,10 @@ async function saveSettings(reset) {
 }
 
 /* ---------- tester (AxNox Hub) ---------- */
-const hub = { status: null, checking: false, sending: false, kind: 'general' };
+const hub = { status: null, checking: false, sending: false, kind: 'general', applyOpen: false };
+// Admin card: waiting join requests and testers (null until loaded).
+const adm = { apps: null, testers: null, busy: false, error: null, fb: null, fbTotal: 0, fbError: null, fbApp: '', fbKind: '', fbOpen: new Set() };
+const FB_KINDS = { bug: '버그', idea: '아이디어', general: '일반' };
 
 /** Apps feedback can be about: Craft and every installed app (catalog order). */
 function feedbackApps() {
@@ -332,12 +335,19 @@ function renderHub() {
   const s = hub.status;
   const on = !!(s && s.connected);
   const pill = $('#hub-pill');
-  pill.className = 'pill' + (on && !s.error ? ' ok' : s && s.error ? ' bad' : '');
-  pill.textContent = hub.checking ? '확인 중' : on ? (s.error ? '확인 못 함' : '연결됨') : '연결 안 됨';
-  $('#hub-join-form').hidden = on;
+  const applying = !on && !!(s && s.applying);
+  pill.className = 'pill' + (on && !s.error ? ' ok' : applying ? ' wait' : s && s.error ? ' bad' : '');
+  pill.textContent = hub.checking ? '확인 중' : on ? (s.error ? '확인 못 함' : '연결됨') : applying ? '승인 대기' : '연결 안 됨';
+  $('#hub-join-form').hidden = on || applying || hub.applyOpen;
+  $('#hub-apply-form').hidden = on || applying || !hub.applyOpen;
+  $('#hub-waiting').hidden = !applying;
+  if (applying) $('#hub-wait-name').textContent = `「${s.applying}」`;
   $('#hub-joined').hidden = !on;
+  $('#hub-admin').hidden = $('#hub-apps').hidden = !(on && s.admin);
+  $('#ap-send').disabled = hub.checking;
+  $$('#ap-withdraw, #ap-recheck').forEach((b) => (b.disabled = hub.checking));
   if (s) {
-    $('#hub-tester').textContent = s.tester ? `테스터 #${s.tester}` : '테스터';
+    $('#hub-tester').textContent = (s.tester ? `테스터 #${s.tester}` : '테스터') + (s.admin ? ' · 관리자' : '');
     $('#hub-server-text').textContent = s.server;
     if (!on && !$('#hub-server').value) $('#hub-server').placeholder = s.server;
   }
@@ -359,8 +369,11 @@ async function hubCall(cmd, args) {
   hub.checking = true;
   renderHub();
   try {
+    const was = hub.status && hub.status.applying;
     hub.status = await api.invoke(cmd, args);
     if (hub.status.error) showError(hub.status.error);
+    if (was && hub.status.connected) toast('테스터 신청이 승인되어 Hub에 연결했습니다');
+    if (hub.status.connected && hub.status.admin && state.filter === 'hub') loadAdmin();
     return true;
   } catch (e) {
     showError(errText(e));
@@ -389,6 +402,232 @@ async function hubDisconnect() {
   if (ok && (await hubCall('hub_disconnect'))) toast('연결을 해제했습니다');
 }
 
+/* join request (no invite code) */
+function openApply(open) {
+  hub.applyOpen = open;
+  hideError();
+  renderHub();
+  if (open) $('#ap-name').focus();
+}
+
+async function hubApply() {
+  const name = $('#ap-name').value.trim();
+  if (!name) {
+    showError('이름(닉네임)을 적어 주세요');
+    return $('#ap-name').focus();
+  }
+  hideError();
+  if (await hubCall('hub_apply', { server: $('#hub-server').value, name, note: $('#ap-note').value })) {
+    hub.applyOpen = false;
+    $('#ap-name').value = $('#ap-note').value = '';
+    renderHub();
+    toast('신청을 보냈습니다');
+  }
+}
+
+async function hubWithdraw() {
+  const ok = await confirmBox('신청 취소', '이 PC에서 테스터 신청을 지웁니다. 나중에 승인되더라도 이 Craft는 연결되지 않습니다.', '신청 취소');
+  if (ok) await hubCall('hub_cancel_apply');
+}
+
+/* admin card */
+const admDate = (t) => new Date(t * 1000).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+function renderAdmin() {
+  const appsBox = $('#adm-apps');
+  const apps = adm.apps;
+  $('#adm-app-cnt').textContent = apps ? apps.length : '';
+  if (adm.error && !apps) appsBox.innerHTML = `<p class="adm-empty">${esc(adm.error)}</p>`;
+  else if (!apps) appsBox.innerHTML = '<p class="adm-empty">불러오는 중…</p>';
+  else if (!apps.length) appsBox.innerHTML = '<p class="adm-empty">기다리는 신청이 없습니다.</p>';
+  else
+    appsBox.innerHTML = apps
+      .map(
+        (a) => `<div class="adm-row" data-id="${a.id}">
+        <div class="adm-who"><b>${esc(a.name)}</b>${a.note ? `<span class="msg">${esc(a.note)}</span>` : ''}<span class="note">신청 #${a.id} · ${admDate(a.created)}</span></div>
+        <div class="adm-acts"><button class="btn ghost sm" data-adm="reject" ${adm.busy ? 'disabled' : ''}>거절</button><button class="btn primary sm" data-adm="approve" ${adm.busy ? 'disabled' : ''}>승인</button></div>
+      </div>`,
+      )
+      .join('');
+
+  const tBox = $('#adm-testers');
+  const ts = adm.testers;
+  $('#adm-t-cnt').textContent = ts ? ts.filter((t) => !t.revoked).length : '';
+  if (!ts) tBox.innerHTML = '<p class="adm-empty">불러오는 중…</p>';
+  else
+    tBox.innerHTML = ts
+      .slice()
+      .reverse()
+      .map((t) => {
+        const me = t.id === hub.status?.tester;
+        const tag = t.revoked ? '<span class="adm-tag off">끊김</span>' : t.redeemed == null ? '<span class="adm-tag wait">코드 미사용</span>' : '';
+        const admin = t.admin ? '<span class="adm-tag admin">관리자</span>' : '';
+        const act = t.revoked || me ? (me ? '<span class="note">나</span>' : '') : `<button class="btn ghost sm danger" data-adm="revoke" ${adm.busy ? 'disabled' : ''}>끊기</button>`;
+        return `<div class="adm-row${t.revoked ? ' gone' : ''}" data-id="${t.id}">
+          <div class="adm-who"><b>#${t.id} ${esc(t.name)}${admin}${tag}</b><span class="note">${t.redeemed ? '연결 ' + admDate(t.redeemed) : '만든 날 ' + admDate(t.created)}</span></div>
+          <div class="adm-acts">${act}</div>
+        </div>`;
+      })
+      .join('');
+  $('#adm-inv-make').disabled = adm.busy;
+}
+
+/* received feedback (admin card) */
+const fbAppName = (f) => (f.context && f.context.app_name) || f.app.replace(/^local:/, '');
+
+function renderFeedback() {
+  const box = $('#adm-fb');
+  const all = adm.fb;
+  // app filter: every app that has feedback, by name
+  const sel = $('#adm-fb-app');
+  const apps = new Map();
+  (all || []).forEach((f) => apps.has(f.app) || apps.set(f.app, fbAppName(f)));
+  if (adm.fbApp && !apps.has(adm.fbApp)) adm.fbApp = '';
+  sel.innerHTML = '<option value="">모든 앱</option>' + [...apps].sort((a, b) => a[1].localeCompare(b[1], 'ko')).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('');
+  sel.value = adm.fbApp;
+  const list = (all || []).filter((f) => (!adm.fbApp || f.app === adm.fbApp) && (!adm.fbKind || f.kind === adm.fbKind));
+  $('#adm-fb-cnt').textContent = all ? (list.length === all.length ? adm.fbTotal : `${list.length} / ${adm.fbTotal}`) : '';
+  if (adm.fbError && !all) box.innerHTML = `<p class="adm-empty">${esc(adm.fbError)}</p>`;
+  else if (!all) box.innerHTML = '<p class="adm-empty">불러오는 중…</p>';
+  else if (!all.length) box.innerHTML = '<p class="adm-empty">아직 받은 피드백이 없습니다.</p>';
+  else if (!list.length) box.innerHTML = '<p class="adm-empty">조건에 맞는 피드백이 없습니다.</p>';
+  else
+    box.innerHTML = list
+      .map((f) => {
+        const ctx = f.context || {};
+        const meta = [f.version ? 'v' + f.version : '', ctx.os || '', ctx.craft_version ? 'Craft ' + ctx.craft_version : ''].filter(Boolean).join(' · ');
+        const long = f.text.length > 280 || f.text.split('\n').length > 5;
+        const open = adm.fbOpen.has(f.id);
+        return `<div class="adm-row fb-row" data-id="${f.id}">
+          <div class="adm-who">
+            <div class="fb-top"><span class="fb-kind k-${esc(f.kind)}">${esc(FB_KINDS[f.kind] || f.kind)}</span><b>${esc(fbAppName(f))}</b><span class="note">${esc(meta)}</span></div>
+            <p class="msg fb-text${long && !open ? ' clamp' : ''}">${esc(f.text)}</p>
+            ${long ? `<button class="fb-more" data-fb="more">${open ? '접기' : '전체 보기'}</button>` : ''}
+            <span class="note">${esc(f.tester)} · #${f.id} · ${admDate(f.created)}</span>
+          </div>
+          <div class="adm-acts"><button class="btn ghost sm" data-fb="copy">복사</button><button class="btn ghost sm danger" data-fb="delete" ${adm.busy ? 'disabled' : ''}>삭제</button></div>
+        </div>`;
+      })
+      .join('');
+  $('#adm-fb-refresh').disabled = adm.busy;
+}
+
+async function loadFeedback() {
+  adm.fbError = null;
+  renderFeedback();
+  try {
+    const r = await api.invoke('hub_admin', { action: 'feedback' });
+    adm.fb = r.feedback || [];
+    adm.fbTotal = r.total ?? adm.fb.length;
+  } catch (e) {
+    adm.fbError = errText(e);
+  }
+  renderFeedback();
+}
+
+async function fbAction(action, id) {
+  const f = adm.fb && adm.fb.find((x) => x.id === id);
+  if (!f) return;
+  if (action === 'more') {
+    if (adm.fbOpen.has(id)) adm.fbOpen.delete(id);
+    else adm.fbOpen.add(id);
+    return renderFeedback();
+  }
+  if (action === 'copy') {
+    const head = `[${FB_KINDS[f.kind] || f.kind}] ${fbAppName(f)}${f.version ? ' v' + f.version : ''} — ${f.tester}, ${admDate(f.created)}`;
+    try {
+      await navigator.clipboard.writeText(`${head}\n${f.text}`);
+      toast('피드백을 복사했습니다');
+    } catch {
+      showError('클립보드에 복사하지 못했습니다');
+    }
+    return;
+  }
+  if (!(await confirmBox('피드백 삭제', `${f.tester}의 #${f.id} 피드백을 Hub에서 지웁니다. 되돌릴 수 없습니다.`, '삭제'))) return;
+  adm.busy = true;
+  renderFeedback();
+  try {
+    await api.invoke('hub_admin', { action: 'delete-feedback', id });
+    adm.fb = adm.fb.filter((x) => x.id !== id);
+    adm.fbTotal = Math.max(0, adm.fbTotal - 1);
+    toast('피드백을 삭제했습니다');
+    hideError();
+  } catch (e) {
+    showError(errText(e));
+  } finally {
+    adm.busy = false;
+  }
+  renderFeedback();
+}
+
+async function loadAdmin() {
+  adm.error = null;
+  renderAdmin();
+  loadFeedback();
+  try {
+    const [a, t] = await Promise.all([api.invoke('hub_admin', { action: 'applications' }), api.invoke('hub_admin', { action: 'testers' })]);
+    adm.apps = a.applications || [];
+    adm.testers = t.testers || [];
+  } catch (e) {
+    adm.error = errText(e);
+  }
+  renderAdmin();
+}
+
+async function admAction(action, id) {
+  const list = action === 'revoke' ? adm.testers : adm.apps;
+  const item = list && list.find((x) => x.id === id);
+  if (!item) return;
+  if (action === 'reject' && !(await confirmBox('신청 거절', `「${item.name}」의 신청을 거절합니다. 그 Craft에는 "승인되지 않았습니다"라고 보입니다.`, '거절'))) return;
+  if (action === 'revoke' && !(await confirmBox('테스터 끊기', `#${item.id} ${item.name}의 Hub 연결을 끊습니다. 피드백·팩 올리기를 더 할 수 없고, 다시 들어오려면 새 코드나 승인이 필요합니다.`, '끊기'))) return;
+  adm.busy = true;
+  renderAdmin();
+  try {
+    await api.invoke('hub_admin', { action, id });
+    toast(action === 'approve' ? `「${item.name}」을(를) 승인했습니다. 그 Craft가 다음 확인 때 연결됩니다` : action === 'reject' ? '신청을 거절했습니다' : '연결을 끊었습니다');
+    hideError();
+  } catch (e) {
+    showError(errText(e));
+  } finally {
+    adm.busy = false;
+  }
+  await loadAdmin();
+}
+
+async function admInvite() {
+  const name = $('#adm-inv-name').value.trim();
+  if (!name) {
+    showError('받을 사람 이름을 적어 주세요');
+    return $('#adm-inv-name').focus();
+  }
+  adm.busy = true;
+  renderAdmin();
+  try {
+    const r = await api.invoke('hub_admin', { action: 'invite', name });
+    $('#adm-code-for').textContent = `#${r.id} ${name}의 초대 코드`;
+    $('#adm-code-text').textContent = r.code;
+    $('#adm-code').hidden = false;
+    $('#adm-inv-name').value = '';
+    hideError();
+  } catch (e) {
+    showError(errText(e));
+  } finally {
+    adm.busy = false;
+  }
+  await loadAdmin();
+}
+
+async function admCopy() {
+  const code = $('#adm-code-text').textContent;
+  try {
+    await navigator.clipboard.writeText(code);
+    toast('초대 코드를 복사했습니다');
+  } catch {
+    getSelection().selectAllChildren($('#adm-code-text'));
+    toast('코드를 선택했습니다. Ctrl+C로 복사하세요');
+  }
+}
+
 async function sendFeedback() {
   const a = state.apps.find((x) => x.id === $('#fb-app').value);
   const text = $('#fb-text').value;
@@ -411,83 +650,188 @@ async function sendFeedback() {
   }
 }
 
-/* ---------- UI packs ---------- */
-const PACK_APPS = [['craft', 'AxNox Craft'], ['emote', 'AxNox Emote'], ['focus', 'AxNox Focus'], ['mail', 'AxNox Mail'], ['switch', 'AxNox Switch']];
-const packs = { app: 'craft', local: null, list: null, loading: false, busy: false, error: null };
+/* ---------- UI packs (theme-store layout) ---------- */
+const PACK_APPS = [['craft', 'AxNox Craft'], ['emote', 'AxNox Emote'], ['focus', 'AxNox Focus'], ['mail', 'AxNox Mail'], ['switch', 'AxNox Switch'], ['video', 'AxNox Video']];
+// app: '' = every app. locals: app -> LocalUi. list: every pack on Hub (filtered here).
+const packs = { app: '', query: '', sort: 'pop', locals: {}, list: null, loading: false, busy: false, error: null, open: null, upApp: 'craft' };
 const packAppName = (k) => (PACK_APPS.find((a) => a[0] === k) || [k, k])[1];
+const packDate = (t) => new Date(t * 1000).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
+const hasLocal = (l) => !!(l && l.files.length);
+// "In use": the app's folder came from this pack (same name in its pack.json).
+const packApplied = (p) => {
+  const l = packs.locals[p.app];
+  return hasLocal(l) && !l.disabled && l.name === p.name;
+};
 
-function renderPacks() {
-  const sel = $('#pk-app');
-  if (!sel.options.length) sel.innerHTML = PACK_APPS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
-  sel.value = packs.app;
-  const on = !!hub.status?.connected;
-  const l = packs.local;
-  const has = !!(l && l.files.length);
-  $('#pk-local-title').textContent = !has ? '기본 화면 사용 중' : l.disabled ? '내 폴더 (꺼 둠)' : l.name ? `「${l.name}」 적용 중` : '내 폴더 적용 중';
-  $('#pk-local-sub').textContent = l ? (has ? `파일 ${l.files.length}개 · ${l.files.slice(0, 4).join(', ')}${l.files.length > 4 ? ' …' : ''}` : l.dir) : '';
-  $('#pk-local-sub').title = l ? l.dir : '';
-  $('#pk-reset').disabled = !has || packs.busy;
-  $('#pk-upload').disabled = !on || !has || packs.busy;
-  if (l && !$('#pk-name').value && l.name) $('#pk-name').value = l.name;
+/** 16:10 picture: the pack's preview image, else a small window drawn in the app's colour. */
+function packThumb(app, preview, icon = true) {
+  const name = packAppName(app);
+  const tile = icon ? appIcon(name) : '';
+  if (preview) return `<div class="pk-thumb"><img src="${esc(preview)}" alt="" loading="lazy">${tile}</div>`;
+  return `<div class="pk-thumb ph" style="--app:${appColor(name)}" aria-hidden="true"><div class="ph-win"><span class="ph-side"></span><span class="ph-main"><i></i><i></i><i></i><i></i></span></div>${tile}</div>`;
+}
 
-  const box = $('#pk-list');
-  if (!on) return (box.innerHTML = '<p class="pk-msg">Hub에 연결하면 다른 테스터가 올린 팩을 받을 수 있습니다.</p>');
-  if (packs.loading && !packs.list) return (box.innerHTML = '<p class="pk-msg">불러오는 중…</p>');
-  if (packs.error) return (box.innerHTML = `<p class="pk-msg">${esc(packs.error)}</p>`);
-  if (!packs.list || !packs.list.length) return (box.innerHTML = `<p class="pk-msg">아직 ${esc(packAppName(packs.app))} 팩이 없습니다. 첫 팩을 올려 보세요.</p>`);
-  box.innerHTML = packs.list
-    .map(
-      (p) => `<div class="pk-row" data-id="${p.id}">
-      <div class="pk-info">
-        <b>${esc(p.name)}${p.has_script ? '<span class="pk-js" title="앱 권한으로 실행되는 코드(.js/.html)가 들어 있습니다">코드 포함</span>' : ''}</b>
-        ${p.description ? `<span class="desc">${esc(p.description)}</span>` : ''}
-        <span class="pk-meta">${p.mine ? '내가 올림' : `테스터 #${p.author}`} · ${fmtSize(Math.round((p.size * 3) / 4))} · 받은 수 ${p.downloads}</span>
-      </div>
-      <div class="pk-acts">
-        ${p.mine ? '<button class="btn ghost sm icon danger" data-pk="delete" title="내 팩 지우기" aria-label="내 팩 지우기"><i data-ic="trash"></i></button>' : ''}
-        <button class="btn sm" data-pk="install" ${packs.busy ? 'disabled' : ''}><i data-ic="down"></i><span>설치</span></button>
-      </div>
-    </div>`,
-    )
-    .join('');
+function packBadges(p) {
+  return (
+    (packApplied(p) ? '<span class="pk-badge on">적용 중</span>' : '') +
+    (p.mine ? '<span class="pk-badge mine">내 팩</span>' : '') +
+    (p.has_script ? '<span class="pk-badge js" title="앱 권한으로 실행되는 코드(.js/.html)가 들어 있습니다">코드 포함</span>' : '')
+  );
+}
+
+function shownPacks() {
+  const q = packs.query.trim().toLowerCase();
+  const list = (packs.list || []).filter((p) => (!packs.app || p.app === packs.app) && (!q || (p.name + ' ' + p.description).toLowerCase().includes(q)));
+  const by = { pop: (a, b) => b.downloads - a.downloads || b.id - a.id, new: (a, b) => b.id - a.id, name: (a, b) => a.name.localeCompare(b.name, 'ko') };
+  return list.sort(by[packs.sort]);
+}
+
+function renderApplied() {
+  const box = $('#pk-applied');
+  const on = PACK_APPS.filter(([k]) => hasLocal(packs.locals[k]));
+  if (!Object.keys(packs.locals).length) return (box.innerHTML = '');
+  if (!on.length) return (box.innerHTML = '<span class="pk-none">모든 앱이 기본 화면을 쓰고 있습니다.</span>');
+  box.innerHTML =
+    '<span class="pk-applied-head">이 PC에 적용된 화면</span><div class="pk-applied-row">' +
+    on
+      .map(([k, n]) => {
+        const l = packs.locals[k];
+        const what = l.name ? `「${esc(l.name)}」` : '직접 고친 화면';
+        const sub = `${n.replace('AxNox ', '')} · 파일 ${l.files.length}개${l.disabled ? ' · 꺼 둠' : ''}`;
+        return `<div class="pk-on" data-app="${k}" title="${esc(l.dir)}">${appIcon(n)}<div class="pk-on-text"><b>${what}</b><span>${sub}</span></div>
+          <button class="btn ghost sm icon" data-local="folder" title="폴더 열기" aria-label="${n} 화면 폴더 열기"><i data-ic="box"></i></button>
+          <button class="btn ghost sm" data-local="reset" ${packs.busy ? 'disabled' : ''}>기본으로</button></div>`;
+      })
+      .join('') +
+    '</div>';
   hydrateIcons(box);
 }
 
+function renderPacks() {
+  renderApplied();
+  const chips = $('#pk-apps');
+  const count = (k) => (packs.list || []).filter((p) => !k || p.app === k).length;
+  chips.innerHTML = [['', '전체'], ...PACK_APPS]
+    .map(([k, n]) => {
+      const label = k ? n.replace('AxNox ', '') : n;
+      const dot = k ? `<span class="dot" style="--app:${appColor(n)}"></span>` : '';
+      const c = packs.list ? `<i>${count(k)}</i>` : '';
+      return `<button class="pk-chip${packs.app === k ? ' on' : ''}" role="radio" aria-checked="${packs.app === k}" data-app="${k}">${dot}${label}${c}</button>`;
+    })
+    .join('');
+
+  // Search, sort and app filters only mean something once there is a list to filter.
+  $('.pk-tools').hidden = chips.hidden = !hub.status?.connected;
+  const box = $('#pk-list');
+  const msg = (icon, html) => `<div class="pk-msg">${icon ? `<i data-ic="${icon}"></i>` : ''}${html}</div>`;
+  if (!hub.status?.connected) {
+    box.innerHTML = msg('brush', '<p>테스터 탭에서 초대 코드로 Hub에 연결하면<br>다른 테스터가 올린 팩을 둘러보고 설치할 수 있습니다.</p><button class="btn sm" data-go-hub><i data-ic="chat"></i><span>테스터 탭으로</span></button>');
+    return hydrateIcons(box);
+  }
+  if (packs.loading && !packs.list) return (box.innerHTML = '<div class="pk-skel"></div>'.repeat(3));
+  if (packs.error) {
+    box.innerHTML = msg('x', `<p>${esc(packs.error)}</p><button class="btn sm" data-retry><i data-ic="refresh"></i><span>다시 시도</span></button>`);
+    return hydrateIcons(box);
+  }
+  const list = shownPacks();
+  if (!list.length) {
+    const where = packs.app ? `${packAppName(packs.app)} 팩이` : '팩이';
+    box.innerHTML = packs.query.trim() ? msg('', `<p>「${esc(packs.query.trim())}」에 맞는 팩이 없습니다.</p>`) : msg('brush', `<p>아직 올라온 ${where} 없습니다.</p><button class="btn sm" data-new><i data-ic="up"></i><span>첫 팩 올리기</span></button>`);
+    return hydrateIcons(box);
+  }
+  box.innerHTML = list
+    .map((p) => {
+      const desc = p.description ? `<p class="pk-cdesc">${esc(p.description)}</p>` : '<p class="pk-cdesc muted">설명 없음</p>';
+      const who = `${packs.app ? '' : packAppName(p.app).replace('AxNox ', '') + ' · '}${p.mine ? '내가 올림' : `테스터 #${p.author}`}`;
+      return `<article class="pk-card${packApplied(p) ? ' applied' : ''}" data-id="${p.id}" tabindex="0" role="button" aria-label="${esc(p.name)} 자세히 보기">
+        ${packThumb(p.app, p.preview)}
+        <div class="pk-cbody">
+          <div class="pk-ctitle"><b>${esc(p.name)}</b>${packBadges(p)}</div>
+          ${desc}
+          <div class="pk-cfoot"><span class="who">${esc(who)}</span><span class="dl num" title="받은 수">${ic('down')}${p.downloads}</span></div>
+        </div>
+      </article>`;
+    })
+    .join('');
+  if (packs.open) renderPackDetail();
+}
+
+function renderPackDetail() {
+  const p = packs.open;
+  const sheet = $('#pk-detail .pk-sheet');
+  const applied = packApplied(p);
+  sheet.innerHTML = `${packThumb(p.app, p.preview)}
+    <button class="btn ghost sm icon pkd-close" data-pkd="close" title="닫기" aria-label="닫기">${ic('x')}</button>
+    <div class="pkd-info">
+      <div class="pkd-head"><h3 id="pkd-name">${esc(p.name)}</h3><span class="note">${esc(packAppName(p.app))}용 UI 팩</span></div>
+      <div class="pkd-badges">${packBadges(p)}</div>
+      <p class="pkd-desc${p.description ? '' : ' muted'}">${p.description ? esc(p.description) : '설명이 없습니다.'}</p>
+      <dl class="pkd-meta">
+        <dt>만든 사람</dt><dd>${p.mine ? '나' : `테스터 #${p.author}`}</dd>
+        <dt>크기</dt><dd class="num">${fmtSize(Math.round((p.size * 3) / 4))}</dd>
+        <dt>받은 수</dt><dd class="num">${p.downloads}</dd>
+        <dt>올린 날</dt><dd>${packDate(p.created)}</dd>
+      </dl>
+      ${p.has_script ? '<div class="pkd-warn">이 팩에는 앱 권한으로 실행되는 코드(.js/.html)가 들어 있습니다. 믿을 수 있는 사람이 만든 팩만 설치하세요.</div>' : ''}
+      <div class="pkd-acts">
+        ${p.mine ? `<button class="btn ghost danger" data-pkd="delete" ${packs.busy ? 'disabled' : ''}>${ic('trash')}<span>지우기</span></button>` : ''}
+        <button class="btn primary" data-pkd="install" ${packs.busy ? 'disabled' : ''}>${ic('down')}<span>${packs.busy ? '받는 중…' : applied ? '다시 설치' : '설치'}</span></button>
+      </div>
+    </div>`;
+}
+
+function openPack(p) {
+  packs.open = p;
+  renderPackDetail();
+  $('#pk-detail').hidden = false;
+  $('#pk-detail [data-pkd="install"]').focus();
+}
+function closePack() {
+  packs.open = null;
+  $('#pk-detail').hidden = true;
+}
+
+async function loadLocals() {
+  const all = await Promise.all(PACK_APPS.map(([k]) => api.invoke('ui_local', { app: k }).catch(() => null)));
+  PACK_APPS.forEach(([k], i) => all[i] && (packs.locals[k] = all[i]));
+}
+
 async function loadPacks() {
-  const app = packs.app;
   packs.error = null;
   packs.loading = true;
   renderPacks();
   try {
-    packs.local = await api.invoke('ui_local', { app });
-    if (hub.status?.connected) packs.list = await api.invoke('ui_packs', { app });
+    await loadLocals();
+    if (hub.status?.connected) packs.list = await api.invoke('ui_packs', { app: '' });
   } catch (e) {
-    if (app === packs.app) packs.error = errText(e);
+    packs.error = errText(e);
   } finally {
     packs.loading = false;
-    if (app === packs.app) renderPacks();
+    renderPacks();
   }
 }
 
 async function packAction(act, p) {
   const name = packAppName(p.app);
   if (act === 'install') {
-    const has = packs.local && packs.local.files.length;
+    const l = packs.locals[p.app];
     let text = `${name}의 화면 폴더를 「${p.name}」 팩 파일로 바꿉니다.`;
-    if (has) text += ' 지금 폴더에 있는 파일은 지워집니다.';
+    if (hasLocal(l)) text += ` 지금 폴더에 있는 파일 ${l.files.length}개는 지워집니다.`;
     if (p.has_script) text += '\n\n이 팩에는 앱 권한으로 실행되는 코드(.js/.html)가 들어 있습니다. 메일 읽기·앱 설치처럼 그 앱이 할 수 있는 일을 모두 할 수 있으니, 믿을 수 있는 사람이 만든 팩만 설치하세요.';
-    if (!(await confirmBox('UI 팩 설치', text, '설치'))) return;
+    // A plain CSS pack into an empty folder needs no question; anything that overwrites or runs code does.
+    if ((hasLocal(l) || p.has_script) && !(await confirmBox('UI 팩 설치', text, '설치'))) return;
   } else if (!(await confirmBox('내 팩 지우기', `Hub에서 「${p.name}」 팩을 지웁니다. 이미 받은 사람의 화면은 그대로입니다.`, '지우기'))) return;
   packs.busy = true;
   renderPacks();
   try {
     if (act === 'install') {
-      packs.local = await api.invoke('ui_install', { id: p.id });
+      packs.locals[p.app] = await api.invoke('ui_install', { id: p.id });
       p.downloads++;
-      toast(`${name}을(를) 다시 켜면 적용됩니다`);
+      toast(`설치했습니다. ${name}을(를) 다시 켜면 적용됩니다`);
     } else {
       await api.invoke('ui_delete_pack', { id: p.id });
       packs.list = packs.list.filter((x) => x.id !== p.id);
+      closePack();
       toast('팩을 지웠습니다');
     }
     hideError();
@@ -499,11 +843,11 @@ async function packAction(act, p) {
   }
 }
 
-async function packReset() {
-  const name = packAppName(packs.app);
+async function packReset(app) {
+  const name = packAppName(app);
   if (!(await confirmBox('기본 화면으로', `${name}의 화면 폴더를 지웁니다. 앱을 다시 켜면 기본 화면으로 돌아갑니다.`, '기본으로'))) return;
   try {
-    packs.local = await api.invoke('ui_reset', { app: packs.app });
+    packs.locals[app] = await api.invoke('ui_reset', { app });
     toast(`${name}을(를) 다시 켜면 기본 화면이 됩니다`);
   } catch (e) {
     showError(errText(e));
@@ -511,35 +855,69 @@ async function packReset() {
   renderPacks();
 }
 
+async function packFolder(app) {
+  try {
+    await api.invoke('ui_open_folder', { app });
+  } catch (e) {
+    showError(errText(e));
+  }
+}
+
+/* upload dialog */
+function renderUpload() {
+  const app = packs.upApp;
+  const sel = $('#pku-app');
+  if (!sel.options.length) sel.innerHTML = PACK_APPS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+  sel.value = app;
+  const l = packs.locals[app];
+  const has = hasLocal(l);
+  $('#pku-shot').innerHTML = packThumb(app, l && l.preview, false);
+  $('#pku-ftitle').textContent = !has ? '폴더가 비어 있습니다' : `파일 ${l.files.length}개${l.preview ? ' · 카드 그림 있음' : ''}`;
+  $('#pku-fsub').textContent = has ? l.files.slice(0, 5).join(', ') + (l.files.length > 5 ? ' …' : '') : '폴더를 열어 바꿀 파일을 넣어 주세요';
+  $('#pku-fsub').title = l ? l.dir : '';
+  if (l && !$('#pk-name').value && l.name) $('#pk-name').value = l.name;
+  if (l && !$('#pk-desc').value && l.description) $('#pk-desc').value = l.description;
+  $('#pk-upload').disabled = !hub.status?.connected || !has || packs.busy;
+  $('#pk-upload span').textContent = packs.busy ? '올리는 중…' : '올리기';
+}
+
+function openUpload() {
+  if (!hub.status?.connected) return go('hub');
+  packs.upApp = packs.app || PACK_APPS.map((a) => a[0]).find((k) => hasLocal(packs.locals[k])) || 'craft';
+  $('#pk-name').value = '';
+  $('#pk-desc').value = '';
+  renderUpload();
+  $('#pk-up').hidden = false;
+  $('#pk-name').focus();
+}
+const closeUpload = () => ($('#pk-up').hidden = true);
+
 async function packUpload() {
+  const app = packs.upApp;
   const name = $('#pk-name').value.trim();
   if (!name) {
     showError('팩 이름을 적어 주세요');
     return $('#pk-name').focus();
   }
-  const files = packs.local ? packs.local.files : [];
-  const js = files.some((f) => /\.(js|html)$/.test(f));
-  const text = `${packAppName(packs.app)} 화면 폴더의 파일 ${files.length}개를 「${name}」(으)로 Hub에 올립니다. 다른 테스터가 받아 쓸 수 있습니다.` + (js ? '\n\n코드(.js/.html)가 들어 있어 받는 사람에게 경고가 표시됩니다.' : '');
-  if (!(await confirmBox('UI 팩 올리기', text, '올리기'))) return;
   packs.busy = true;
-  renderPacks();
+  renderUpload();
   try {
-    await api.invoke('ui_upload', { app: packs.app, name, description: $('#pk-desc').value });
-    $('#pk-desc').value = '';
-    $('#pk-share').open = false;
+    await api.invoke('ui_upload', { app, name, description: $('#pk-desc').value });
+    closeUpload();
     hideError();
     toast('UI 팩을 올렸습니다');
-    packs.list = await api.invoke('ui_packs', { app: packs.app });
+    packs.list = await api.invoke('ui_packs', { app: '' });
   } catch (e) {
     showError(errText(e));
   } finally {
     packs.busy = false;
+    renderUpload();
     renderPacks();
   }
 }
 
 /* ---------- navigation ---------- */
-const PAGES = { settings: '#view-settings', hub: '#view-hub' };
+const PAGES = { settings: '#view-settings', hub: '#view-hub', packs: '#view-packs' };
 function go(filter) {
   state.filter = filter;
   $$('.nav .tab').forEach((t) => t.classList.toggle('active', t.dataset.filter === filter));
@@ -548,6 +926,8 @@ function go(filter) {
   if (filter === 'settings') loadSettings();
   else if (filter === 'hub') {
     renderHub();
+    hubCall('hub_status');
+  } else if (filter === 'packs') {
     renderPacks();
     hubCall('hub_status').then(loadPacks);
   } else render();
@@ -575,6 +955,38 @@ function bind() {
   $('#hub-connect').addEventListener('click', hubConnect);
   $('#hub-code').addEventListener('keydown', (e) => e.key === 'Enter' && hubConnect());
   $('#hub-disconnect').addEventListener('click', hubDisconnect);
+  $('#hub-apply-open').addEventListener('click', () => openApply(true));
+  $('#ap-cancel').addEventListener('click', () => openApply(false));
+  $('#ap-send').addEventListener('click', hubApply);
+  $('#ap-name').addEventListener('keydown', (e) => e.key === 'Enter' && hubApply());
+  $('#ap-withdraw').addEventListener('click', hubWithdraw);
+  $('#ap-recheck').addEventListener('click', () => hubCall('hub_status'));
+  $('#adm-refresh').addEventListener('click', loadAdmin);
+  $('#adm-inv-make').addEventListener('click', admInvite);
+  $('#adm-inv-name').addEventListener('keydown', (e) => e.key === 'Enter' && admInvite());
+  $('#adm-code-copy').addEventListener('click', admCopy);
+  $('#adm-fb-refresh').addEventListener('click', loadFeedback);
+  $('#adm-fb-app').addEventListener('change', (e) => ((adm.fbApp = e.target.value), renderFeedback()));
+  $('#adm-fb-kind').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-kind]');
+    if (!b) return;
+    adm.fbKind = b.dataset.kind;
+    $$('#adm-fb-kind button').forEach((x) => {
+      x.classList.toggle('on', x === b);
+      x.setAttribute('aria-checked', x === b);
+    });
+    renderFeedback();
+  });
+  $('#adm-fb').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fb]');
+    if (b && !(adm.busy && b.dataset.fb === 'delete')) fbAction(b.dataset.fb, Number(b.closest('.fb-row').dataset.id));
+  });
+  $$('#adm-apps, #adm-testers').forEach((box) =>
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-adm]');
+      if (b && !adm.busy) admAction(b.dataset.adm, Number(b.closest('.adm-row').dataset.id));
+    }),
+  );
   $('#hub-recheck').addEventListener('click', () => hubCall('hub_status'));
   $('#fb-kind').addEventListener('click', (e) => {
     const b = e.target.closest('[data-kind]');
@@ -590,28 +1002,65 @@ function bind() {
     $('#fb-send').disabled = !hub.status?.connected || hub.sending || !e.target.value.trim();
   });
   $('#fb-send').addEventListener('click', sendFeedback);
-  $('#pk-app').addEventListener('change', (e) => {
-    packs.app = e.target.value;
-    packs.list = null;
-    packs.local = null;
-    $('#pk-name').value = '';
-    loadPacks();
+  $('#pk-apps').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-app]');
+    if (!c) return;
+    packs.app = c.dataset.app;
+    renderPacks();
   });
+  $('#pk-search').addEventListener('input', (e) => {
+    packs.query = e.target.value;
+    renderPacks();
+  });
+  $('#pk-sort').addEventListener('change', (e) => {
+    packs.sort = e.target.value;
+    renderPacks();
+  });
+  const cardOf = (e) => {
+    const c = e.target.closest('.pk-card');
+    return c && packs.list && packs.list.find((x) => x.id === Number(c.dataset.id));
+  };
   $('#pk-list').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-pk]');
-    const p = b && packs.list.find((x) => x.id === Number(b.closest('.pk-row').dataset.id));
-    if (p && !packs.busy) packAction(b.dataset.pk, p);
+    if (e.target.closest('[data-go-hub]')) return go('hub');
+    if (e.target.closest('[data-retry]')) return loadPacks();
+    if (e.target.closest('[data-new]')) return openUpload();
+    const p = cardOf(e);
+    if (p) openPack(p);
   });
-  $('#pk-folder').addEventListener('click', async () => {
-    try {
-      await api.invoke('ui_open_folder', { app: packs.app });
-      setTimeout(loadPacks, 400);
-    } catch (e) {
-      showError(errText(e));
-    }
+  $('#pk-list').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const p = cardOf(e);
+    if (p) (e.preventDefault(), openPack(p));
   });
-  $('#pk-reset').addEventListener('click', packReset);
+  $('#pk-applied').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-local]');
+    if (!b || packs.busy) return;
+    const app = b.closest('.pk-on').dataset.app;
+    b.dataset.local === 'reset' ? packReset(app) : packFolder(app);
+  });
+  $('#pk-detail').addEventListener('click', (e) => {
+    if (e.target.id === 'pk-detail') return closePack();
+    const b = e.target.closest('[data-pkd]');
+    if (!b) return;
+    if (b.dataset.pkd === 'close') return closePack();
+    if (!packs.busy && packs.open) packAction(b.dataset.pkd, packs.open);
+  });
+  $('#pk-new').addEventListener('click', openUpload);
+  $('#pku-app').addEventListener('change', (e) => {
+    packs.upApp = e.target.value;
+    $('#pk-name').value = '';
+    $('#pk-desc').value = '';
+    renderUpload();
+  });
+  $('#pku-open').addEventListener('click', () => packFolder(packs.upApp));
+  $('#pku-cancel').addEventListener('click', closeUpload);
+  $('#pk-up').addEventListener('click', (e) => e.target.id === 'pk-up' && closeUpload());
   $('#pk-upload').addEventListener('click', packUpload);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !$('#modal').hidden) return;
+    if (!$('#pk-detail').hidden) closePack();
+    else if (!$('#pk-up').hidden) closeUpload();
+  });
   $('#pk-guide').addEventListener('click', (e) => {
     e.preventDefault();
     api.invoke('open_url', { url: 'https://github.com/AxisNox42/axnox-ui#readme' }).catch((x) => showError(errText(x)));
@@ -624,8 +1073,14 @@ function bind() {
   window.addEventListener('focus', () => {
     // Apps installed or removed outside Craft show up when the window comes back.
     if (!Object.keys(state.jobs).some(busy)) refresh();
+    // A waiting join request may have been approved meanwhile; admins see new requests.
+    if (state.filter === 'hub' && !hub.checking && (hub.status?.applying || hub.status?.admin)) hubCall('hub_status');
     // Files dropped into a UI folder show up when the window comes back.
-    if (state.filter === 'hub' && !packs.busy) api.invoke('ui_local', { app: packs.app }).then((l) => ((packs.local = l), renderPacks())).catch(() => {});
+    if (state.filter === 'packs' && !packs.busy)
+      loadLocals().then(() => {
+        renderPacks();
+        if (!$('#pk-up').hidden) renderUpload();
+      });
   });
 }
 

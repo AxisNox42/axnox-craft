@@ -23,3 +23,10 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
+
+# Keep debug builds small: line numbers only for our crates, no debug info for dependencies.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

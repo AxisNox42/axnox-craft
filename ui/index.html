@@ -6,6 +6,8 @@
 <title>AxNox Craft</title>
 <link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="packs.css">
+<link rel="stylesheet" href="tester.css">
 </head>
 <body>
 <div class="win">
@@ -24,6 +26,7 @@
       <button class="tab" data-filter="update" title="업데이트"><i data-ic="up"></i><span>업데이트</span><em class="cnt num" id="cnt-update"></em></button>
       <div class="sep"></div>
       <button class="tab" data-filter="hub" title="테스터"><i data-ic="chat"></i><span>테스터</span><em class="cnt hub-dot" id="hub-dot"></em></button>
+      <button class="tab" data-filter="packs" title="UI 팩"><i data-ic="brush"></i><span>UI 팩</span></button>
       <button class="tab" data-filter="settings" title="설정"><i data-ic="gear"></i><span>설정</span></button>
       <div class="spacer"></div>
       <div class="status" id="status">
@@ -61,6 +64,7 @@
           </div>
         </div>
         <div class="hub-cols">
+          <div class="hub-side">
           <div class="card form" id="hub-join">
             <div class="card-head"><h3>Hub 연결</h3><span class="pill" id="hub-pill">연결 안 됨</span></div>
             <div id="hub-join-form">
@@ -77,11 +81,42 @@
                 </label>
               </details>
               <div class="form-actions"><button class="btn primary" id="hub-connect"><i data-ic="check"></i><span>연결</span></button></div>
+              <div class="hub-apply-cta" id="hub-apply-cta">
+                <span>초대 코드가 없나요?</span>
+                <button class="btn ghost sm" id="hub-apply-open">테스터 신청</button>
+              </div>
+            </div>
+            <div id="hub-apply-form" hidden>
+              <p class="note hub-lead">관리자가 신청을 보고 승인하면 이 Craft가 자동으로 연결됩니다. 이메일 같은 연락처는 받지 않습니다.</p>
+              <label class="field">
+                <span class="label">이름 (닉네임)</span>
+                <input id="ap-name" type="text" maxlength="40" autocomplete="off" placeholder="관리자가 알아볼 수 있는 이름">
+              </label>
+              <label class="field">
+                <span class="label">한마디 <em class="note">(선택)</em></span>
+                <textarea id="ap-note" rows="3" maxlength="500" placeholder="예: Discord의 ○○입니다. Mail을 주로 써 보려고요"></textarea>
+              </label>
+              <div class="form-actions"><button class="btn ghost" id="ap-cancel">취소</button><button class="btn primary" id="ap-send"><i data-ic="send"></i><span>신청 보내기</span></button></div>
+            </div>
+            <div id="hub-waiting" hidden>
+              <div class="hub-wait">
+                <span class="hub-wait-dot" aria-hidden="true"></span>
+                <p><b id="hub-wait-name"></b>(으)로 신청했습니다.<br><span class="note">관리자가 승인하면 이 화면을 열거나 Craft 창으로 돌아올 때 자동으로 연결됩니다.</span></p>
+              </div>
+              <div class="form-actions"><button class="btn ghost" id="ap-withdraw">신청 취소</button><button class="btn ghost" id="ap-recheck"><i data-ic="refresh"></i><span>다시 확인</span></button></div>
             </div>
             <div id="hub-joined" hidden>
               <p class="hub-who"><b id="hub-tester"></b><span class="note" id="hub-server-text"></span></p>
               <div class="form-actions"><button class="btn ghost" id="hub-recheck"><i data-ic="refresh"></i><span>다시 확인</span></button><button class="btn ghost" id="hub-disconnect">연결 해제</button></div>
             </div>
+          </div>
+          <!-- 관리자 전용. 기본 창 크기에서 스크롤 없이 보이게 Hub 연결 카드 바로 아래에 둔다 -->
+          <div class="card form" id="hub-apps" hidden>
+            <section class="adm-sec">
+              <div class="adm-head"><h4>테스터 신청 <span class="adm-cnt num" id="adm-app-cnt"></span></h4><button class="btn ghost sm icon" id="adm-refresh" title="새로 고침" aria-label="새로 고침"><i data-ic="refresh"></i></button></div>
+              <div class="adm-list" id="adm-apps" aria-live="polite"></div>
+            </section>
+          </div>
           </div>
           <div class="card form" id="hub-fb">
             <div class="card-head"><h3>피드백 보내기</h3></div>
@@ -105,34 +140,66 @@
             <div class="form-actions"><button class="btn primary" id="fb-send"><i data-ic="send"></i><span>보내기</span></button></div>
           </div>
         </div>
-        <div class="card form" id="packs">
-          <div class="card-head">
-            <div>
-              <h3>UI 팩</h3>
-              <p class="note">앱 화면을 바꾸는 파일 묶음입니다. 받은 팩은 그 앱을 다시 켜면 적용됩니다. <a href="#" id="pk-guide">만드는 법</a></p>
+        <div class="card form" id="hub-admin" hidden>
+          <div class="card-head"><h3>관리</h3><span class="note">관리자에게만 보입니다</span></div>
+          <section class="adm-sec" id="adm-fb-sec">
+            <div class="adm-head">
+              <h4>받은 피드백 <span class="adm-cnt num" id="adm-fb-cnt"></span></h4>
+              <div class="adm-fb-tools">
+                <select id="adm-fb-app" class="search" aria-label="앱으로 거르기"><option value="">모든 앱</option></select>
+                <div class="seg sm" id="adm-fb-kind" role="radiogroup" aria-label="종류로 거르기">
+                  <button type="button" data-kind="" role="radio" class="on" aria-checked="true">전체</button>
+                  <button type="button" data-kind="bug" role="radio">버그</button>
+                  <button type="button" data-kind="idea" role="radio">아이디어</button>
+                  <button type="button" data-kind="general" role="radio">일반</button>
+                </div>
+                <button class="btn ghost sm icon" id="adm-fb-refresh" title="새로 고침" aria-label="피드백 새로 고침"><i data-ic="refresh"></i></button>
+              </div>
             </div>
-            <select id="pk-app" aria-label="앱"></select>
+            <div class="adm-list adm-fb" id="adm-fb" aria-live="polite"></div>
+          </section>
+          <div class="adm-grid">
+            <section class="adm-sec">
+              <div class="adm-head"><h4>테스터 <span class="adm-cnt num" id="adm-t-cnt"></span></h4></div>
+              <div class="adm-list" id="adm-testers"></div>
+            </section>
+            <section class="adm-sec">
+              <div class="adm-head"><h4>초대 코드 만들기</h4></div>
+              <div class="adm-invite">
+                <input id="adm-inv-name" class="search" type="text" maxlength="40" autocomplete="off" placeholder="받을 사람 이름" aria-label="받을 사람 이름">
+                <button class="btn" id="adm-inv-make">만들기</button>
+              </div>
+              <div class="adm-code" id="adm-code" hidden>
+                <div><span class="note" id="adm-code-for"></span><code id="adm-code-text"></code></div>
+                <button class="btn sm" id="adm-code-copy">복사</button>
+              </div>
+              <p class="note">코드는 한 번만 쓸 수 있고, 지금만 보입니다.</p>
+            </section>
           </div>
-          <div class="pk-local">
-            <div class="pk-local-text">
-              <b id="pk-local-title">기본 화면</b>
-              <span class="note" id="pk-local-sub"></span>
-            </div>
-            <div class="pk-local-actions">
-              <button class="btn ghost sm" id="pk-folder"><i data-ic="box"></i><span>폴더 열기</span></button>
-              <button class="btn ghost sm" id="pk-reset">기본으로</button>
-            </div>
-          </div>
-          <details class="more" id="pk-share">
-            <summary>내 폴더를 팩으로 올리기</summary>
-            <div class="pk-share-form">
-              <label class="field"><span class="label">이름</span><input id="pk-name" type="text" maxlength="60" placeholder="예: 어두운 보라"></label>
-              <label class="field"><span class="label">설명</span><input id="pk-desc" type="text" maxlength="500" placeholder="무엇을 바꿨는지 한 줄로"></label>
-              <div class="form-actions"><button class="btn primary sm" id="pk-upload"><i data-ic="up"></i><span>올리기</span></button></div>
-            </div>
-          </details>
-          <div class="pk-list" id="pk-list" aria-live="polite"></div>
         </div>
+      </section>
+      <section class="page pad" id="view-packs">
+        <div class="page-head">
+          <div>
+            <h2>UI 팩</h2>
+            <p>다른 테스터가 만든 화면으로 앱 모양을 바꿉니다. 설치한 팩은 그 앱을 다시 켜면 적용됩니다</p>
+          </div>
+          <div class="actions">
+            <button class="btn ghost" id="pk-guide">만드는 법</button>
+            <button class="btn primary" id="pk-new"><i data-ic="up"></i><span>팩 올리기</span></button>
+          </div>
+        </div>
+        <div class="pk-applied" id="pk-applied" aria-live="polite"></div>
+        <div class="pk-tools">
+          <input class="search" id="pk-search" type="search" placeholder="팩 이름·설명 검색" aria-label="팩 검색">
+          <select id="pk-sort" aria-label="정렬">
+            <option value="pop">인기순</option>
+            <option value="new">최신순</option>
+            <option value="name">이름순</option>
+          </select>
+        </div>
+        <div class="pk-chips" id="pk-apps" role="radiogroup" aria-label="앱"></div>
+        <div class="pk-grid" id="pk-list" aria-live="polite"></div>
       </section>
       <section class="page pad" id="view-settings">
         <div class="page-head">
@@ -162,6 +229,27 @@
   </div>
 </div>
 
+<div class="modal" id="pk-detail" hidden>
+  <div class="pk-sheet" role="dialog" aria-modal="true" aria-labelledby="pkd-name"></div>
+</div>
+<div class="modal" id="pk-up" hidden>
+  <div class="sheet pk-upsheet" role="dialog" aria-modal="true" aria-labelledby="pku-title">
+    <h3 id="pku-title">팩 올리기</h3>
+    <p class="pku-lead">앱의 화면 폴더를 그대로 Hub에 올립니다. 폴더에 <code>preview.png</code>(16:10, 120KB 이하)를 넣으면 카드 그림으로 쓰입니다.</p>
+    <label class="field"><span class="label">앱</span><select id="pku-app"></select></label>
+    <div class="pku-folder">
+      <div class="pku-shot" id="pku-shot"></div>
+      <div class="pku-ftext"><b id="pku-ftitle"></b><span class="note" id="pku-fsub"></span></div>
+      <button class="btn ghost sm" id="pku-open"><i data-ic="box"></i><span>폴더 열기</span></button>
+    </div>
+    <label class="field"><span class="label">이름</span><input id="pk-name" type="text" maxlength="60" placeholder="예: 어두운 보라"></label>
+    <label class="field"><span class="label">설명</span><input id="pk-desc" type="text" maxlength="500" placeholder="무엇을 바꿨는지 한 줄로"></label>
+    <div class="form-actions">
+      <button class="btn ghost" id="pku-cancel">취소</button>
+      <button class="btn primary" id="pk-upload"><i data-ic="up"></i><span>올리기</span></button>
+    </div>
+  </div>
+</div>
 <div class="modal" id="modal" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <h3 id="modal-title"></h3>

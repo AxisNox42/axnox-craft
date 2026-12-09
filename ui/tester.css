@@ -1,0 +1,69 @@
+/* 테스터 탭: 신청·승인 대기·관리자 카드.
+   app.css와 따로 둔 이유: app.css를 통째로 바꾸는 UI 팩(클래식 등)을 써도 이 부분은 그대로 보이게. */
+#hub-apply-form,#hub-waiting{display:flex;flex-direction:column;gap:16px}
+#hub-apply-form[hidden],#hub-waiting[hidden],#hub-admin[hidden],#hub-apps[hidden]{display:none}
+.hub-side{display:flex;flex-direction:column;gap:16px;min-width:0}
+#hub-apps{max-width:none}
+/* 좁은 왼쪽 칸: 신청 글이 눌리지 않게 버튼은 아래 줄로 */
+#adm-apps .adm-row{flex-wrap:wrap;gap:8px 12px}
+#adm-apps .adm-who{flex-basis:100%}
+#adm-apps .adm-acts{width:100%;justify-content:flex-end}
+.hub-lead{line-height:1.6}
+.hub-apply-cta{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:14px;border-top:1px solid var(--border);color:var(--text-2);font-size:13.5px}
+.hub-wait{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--border);border-radius:var(--r-m);background:var(--s1)}
+.hub-wait p{line-height:1.6}
+.hub-wait .note{display:inline-block;margin-top:4px}
+.hub-wait-dot{width:10px;height:10px;border-radius:50%;background:var(--brand);margin-top:6px;flex:none;animation:hubpulse 1.6s ease-in-out infinite}
+@keyframes hubpulse{50%{opacity:.3}}
+.pill.wait{color:var(--brand)}
+
+/* 관리 */
+#hub-admin{max-width:none;margin-top:16px;gap:22px}
+.adm-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px;align-items:start}
+.adm-sec{display:flex;flex-direction:column;gap:10px;min-width:0}
+.adm-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px}
+.adm-head h4{font-size:14px;font-weight:650;color:var(--text)}
+.adm-head .btn.icon{color:var(--text-2)}
+.adm-cnt{color:var(--text-3);font-weight:500;margin-left:4px}
+.adm-list{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:var(--r-m);background:var(--s1);overflow:hidden}
+.adm-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-top:1px solid var(--border);min-width:0}
+.adm-row:first-child{border-top:0}
+.adm-who{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.adm-who b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adm-who .note{overflow-wrap:anywhere}
+.adm-who .msg{font-size:13.5px;color:var(--text-2);white-space:pre-line;overflow-wrap:anywhere}
+.adm-acts{display:flex;gap:6px;flex:none}
+.adm-row .btn.primary{background:var(--text);border-color:var(--text);color:var(--bg)}
+.adm-row .btn.primary:hover{filter:none;background:#fff}
+.adm-tag{font-size:11.5px;font-weight:650;border:1px solid currentColor;border-radius:5px;padding:0 6px;margin-left:6px;vertical-align:1px}
+.adm-tag.admin{color:var(--brand)}
+.adm-tag.off{color:var(--text-3)}
+.adm-tag.wait{color:var(--text-2)}
+.adm-row.gone b{color:var(--text-3);text-decoration:line-through}
+.adm-empty{padding:14px 12px;color:var(--text-3);font-size:13.5px}
+.adm-invite{display:flex;gap:8px}
+.adm-invite .search{flex:1}
+.adm-code{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid color-mix(in srgb,var(--ok) 45%,var(--border));border-radius:var(--r-m);background:color-mix(in srgb,var(--ok) 8%,var(--s1))}
+.adm-code[hidden]{display:none}
+.adm-code div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.adm-code code{font-size:18px;font-weight:700;letter-spacing:.06em;color:var(--text);user-select:all;-webkit-user-select:all;font-variant-numeric:tabular-nums}
+/* received feedback */
+#adm-fb-sec{padding-bottom:20px;border-bottom:1px solid var(--border)}
+.adm-fb-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.adm-fb-tools select.search{height:30px;width:auto;max-width:180px;padding:0 8px;font-size:13px}
+.adm-fb::-webkit-scrollbar{width:10px}
+.adm-fb::-webkit-scrollbar-thumb{background:var(--s3);border-radius:10px;border:2px solid var(--s1)}
+.seg.sm button{height:28px;padding:0 10px;font-size:13px}
+.adm-fb{max-height:420px;overflow-y:auto}
+.fb-row{align-items:flex-start}
+.fb-row .adm-who{gap:4px}
+.fb-top{display:flex;align-items:baseline;gap:8px;min-width:0;flex-wrap:wrap}
+.fb-top b{white-space:nowrap}
+.fb-kind{font-size:11.5px;font-weight:650;border:1px solid currentColor;border-radius:5px;padding:0 6px;color:var(--text-2);flex:none}
+.fb-kind.k-bug{color:var(--danger)}
+.fb-text{font-size:14px;color:var(--text);line-height:1.5;margin:0}
+.fb-text.clamp{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.fb-more{align-self:flex-start;background:none;border:0;padding:0;color:var(--text-2);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
+.fb-more:hover{color:var(--text)}
+@media (max-width:899px){.adm-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:639px){.adm-row{flex-wrap:wrap}.adm-acts{width:100%;justify-content:flex-end}}

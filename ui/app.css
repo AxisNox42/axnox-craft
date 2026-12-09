@@ -130,29 +130,6 @@ html,body{height:100%;overflow:hidden}
 .nav .hub-dot.on{background:var(--ok)}
 .nav .hub-dot.bad{background:var(--danger)}
 @media (max-width:899px){.hub-cols{grid-template-columns:minmax(0,1fr)}}
-/* UI packs */
-#packs{max-width:none;margin-top:16px;gap:16px}
-#packs .card-head{align-items:flex-start}
-#packs .card-head .note{margin-top:4px}
-#packs .card-head a{color:var(--text-2);text-decoration:underline;text-underline-offset:2px}
-#pk-app{width:auto;min-width:150px;height:34px;background:var(--s1);border:1px solid var(--border-strong);border-radius:var(--r-m);padding:0 10px;color:var(--text);color-scheme:dark}
-.pk-local{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r-m);background:var(--s2)}
-.pk-local-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.pk-local-text .note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pk-local-actions{display:flex;gap:4px;flex-shrink:0}
-.pk-share-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:12px;align-items:end}
-.pk-share-form .form-actions{padding-bottom:3px}
-.pk-list{display:flex;flex-direction:column}
-.pk-row{display:flex;align-items:center;gap:14px;padding:12px 2px;border-top:1px solid var(--border)}
-.pk-row:first-child{border-top:none}
-.pk-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.pk-info b{font-weight:600}
-.pk-info .desc{color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pk-meta{font-size:13px;color:var(--text-3)}
-.pk-js{font-size:12px;font-weight:600;color:var(--warn,#e0b050);border:1px solid currentColor;border-radius:5px;padding:0 5px;margin-left:6px;vertical-align:1px}
-.pk-row .pk-acts{display:flex;gap:4px;flex-shrink:0}
-.pk-msg{color:var(--text-2);padding:14px 2px}
-@media (max-width:699px){.pk-share-form{grid-template-columns:minmax(0,1fr)}.pk-local{flex-wrap:wrap}}
 
 /* ---- modal / toast ---- */
 .modal{position:fixed;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;padding:20px;z-index:20;animation:fade .2s var(--ease)}

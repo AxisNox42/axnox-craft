@@ -15,7 +15,7 @@ fn redeem_check_and_send_feedback() {
     // The same code cannot be used twice.
     assert!(hub::redeem(&server, &code).unwrap_err().contains("초대 코드"));
 
-    let tester = hub::me(&server, &token).unwrap();
+    let (tester, _admin) = hub::me(&server, &token).unwrap();
     assert!(tester > 0);
     assert_eq!(hub::me(&server, "not-a-token").unwrap_err().0, true, "unknown token reads as revoked");
 
@@ -56,4 +56,43 @@ fn packs_round_trip() {
     packs::delete(&server, &token, id).unwrap();
     assert!(packs::fetch(&server, &token, id).unwrap_err().contains("팩이 없습니다"));
     assert!(packs::list(&server, "not-a-token", "craft").unwrap_err().contains("취소"));
+}
+
+/// Join request -> admin approves -> the requester's Craft gets a token; plus invite and revoke.
+/// Needs an admin's invite code: `axnox-hub invite admin`, `axnox-hub admin <id>`,
+/// then `$env:HUB_TEST_ADMIN_CODE='<code>'`.
+#[test]
+#[ignore]
+fn apply_approve_invite_and_revoke() {
+    let server = hub::normalize_server(&std::env::var("HUB_TEST_SERVER").expect("HUB_TEST_SERVER")).unwrap();
+    let admin_token = hub::redeem(&server, &std::env::var("HUB_TEST_ADMIN_CODE").expect("HUB_TEST_ADMIN_CODE")).unwrap();
+    let (admin_id, is_admin) = hub::me(&server, &admin_token).unwrap();
+    assert!(is_admin, "tester #{admin_id} is not an admin");
+
+    let (id, secret) = hub::apply(&server, hub::application_body("live 신청", "테스트입니다").unwrap()).unwrap();
+    let a = hub::Application { id, secret, name: "live 신청".into(), sent: 0 };
+    assert_eq!(hub::check(&server, &a).unwrap(), hub::Check::Pending);
+    let apps = hub::admin(&server, &admin_token, "applications", None, "").unwrap();
+    assert!(apps["applications"].as_array().unwrap().iter().any(|x| x["id"] == id && x["note"] == "테스트입니다"));
+    hub::admin(&server, &admin_token, "approve", Some(id), "").unwrap();
+    assert!(hub::admin(&server, &admin_token, "approve", Some(id), "").unwrap_err().contains("이미 처리"));
+    let hub::Check::Approved(token) = hub::check(&server, &a).unwrap() else { panic!("not approved") };
+    assert_eq!(hub::check(&server, &a).unwrap(), hub::Check::Gone, "token goes out once");
+    let (tester, admin) = hub::me(&server, &token).unwrap();
+    assert!(!admin);
+    assert!(hub::admin(&server, &token, "testers", None, "").unwrap_err().contains("관리자만"));
+
+    let inv = hub::admin(&server, &admin_token, "invite", None, "live 초대").unwrap();
+    let code = inv["code"].as_str().unwrap();
+    assert!(hub::me(&server, &hub::redeem(&server, code).unwrap()).is_ok(), "the new code works");
+
+    assert!(hub::admin(&server, &admin_token, "revoke", Some(admin_id), "").unwrap_err().contains("자기 자신"));
+    for t in [tester, inv["id"].as_i64().unwrap()] {
+        hub::admin(&server, &admin_token, "revoke", Some(t), "").unwrap();
+    }
+    assert!(hub::me(&server, &token).unwrap_err().0, "revoked");
+
+    let (id2, s2) = hub::apply(&server, hub::application_body("live 거절", "").unwrap()).unwrap();
+    hub::admin(&server, &admin_token, "reject", Some(id2), "").unwrap();
+    assert_eq!(hub::check(&server, &hub::Application { id: id2, secret: s2, name: String::new(), sent: 0 }).unwrap(), hub::Check::Rejected);
 }

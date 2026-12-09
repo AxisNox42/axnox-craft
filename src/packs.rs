@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Apps that read an override folder: (key, product name).
-pub const APPS: [(&str, &str); 5] = [("craft", "AxNox Craft"), ("emote", "AxNox Emote"), ("focus", "AxNox Focus"), ("mail", "AxNox Mail"), ("switch", "AxNox Switch")];
+pub const APPS: [(&str, &str); 6] = [("craft", "AxNox Craft"), ("emote", "AxNox Emote"), ("focus", "AxNox Focus"), ("mail", "AxNox Mail"), ("switch", "AxNox Switch"), ("video", "AxNox Video")];
 /// Same limits the server enforces.
 pub const EXTS: [&str; 13] = ["html", "css", "js", "json", "svg", "png", "jpg", "jpeg", "webp", "gif", "woff2", "ttf", "txt"];
 pub const MAX_FILES: usize = 64;
@@ -59,6 +59,18 @@ pub struct LocalUi {
     /// Name from `pack.json`, if any.
     pub name: String,
     pub description: String,
+    /// `data:` URL of the folder's `preview.png|webp|jpg`, when small enough.
+    pub preview: Option<String>,
+}
+
+/// Card picture files, in the order the server looks for them.
+pub const PREVIEWS: [(&str, &str); 4] = [("preview.png", "image/png"), ("preview.webp", "image/webp"), ("preview.jpg", "image/jpeg"), ("preview.jpeg", "image/jpeg")];
+
+fn local_preview(dir: &Path) -> Option<String> {
+    PREVIEWS.iter().find_map(|(f, mime)| {
+        let bytes = std::fs::read(dir.join(f)).ok().filter(|b| b.len() <= 120 * 1024)?;
+        Some(format!("data:{mime};base64,{}", b64_encode(&bytes)))
+    })
 }
 
 /// Relative `/`-separated paths of every file under `dir` (skips dot files and folders).
@@ -91,6 +103,7 @@ pub fn local(app: &str, dir: &Path) -> LocalUi {
         disabled: dir.join(".disabled").exists(),
         name: meta["name"].as_str().unwrap_or_default().trim().to_string(),
         description: meta["description"].as_str().unwrap_or_default().trim().to_string(),
+        preview: local_preview(dir),
     }
 }
 
@@ -187,8 +200,11 @@ fn call(req: ureq::Request, body: Option<&Value>, what: &str) -> Result<Value, S
     }
 }
 
+/// Packs for `app`, or for every app when `app` is empty.
 pub fn list(server: &str, token: &str, app: &str) -> Result<Value, String> {
-    known_app(app)?;
+    if !app.is_empty() {
+        known_app(app)?;
+    }
     let v = call(authed(crate::catalog::agent().get(&format!("{server}/v1/packs?app={app}")), token), None, "UI 팩 목록을 받지 못했습니다")?;
     Ok(v["packs"].clone())
 }
@@ -289,7 +305,10 @@ mod tests {
         std::fs::write(src.join("pack.json"), r#"{"name":" 빨강 ","description":"d"}"#).unwrap();
 
         let l = local("craft", &src);
-        assert_eq!((l.files.len(), l.disabled, l.name.as_str()), (3, true, "빨강"));
+        assert_eq!((l.files.len(), l.disabled, l.name.as_str(), l.preview.is_none()), (3, true, "빨강", true));
+        std::fs::write(src.join("preview.png"), b"PNG").unwrap();
+        assert_eq!(local("craft", &src).preview.as_deref(), Some("data:image/png;base64,UE5H"));
+        std::fs::remove_file(src.join("preview.png")).unwrap();
 
         let body = pack_body("craft", &src, "빨강", "").unwrap();
         assert_eq!(body["files"].as_object().unwrap().len(), 3, "dot files stay home");

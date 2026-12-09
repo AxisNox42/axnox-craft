@@ -19,7 +19,7 @@ pub const SELF_NAME: &str = "AxNox Craft";
 
 /// Private apps: personal-use only, never distributed or shown by Craft — not even when the
 /// catalog lists them or they are installed on this PC. `tools/publish.ps1` refuses them too.
-pub const PRIVATE_APPS: &[&str] = &["AxNox Sounds"];
+pub const PRIVATE_APPS: &[&str] = &["AxNox Sounds", "AxNox Video"];
 
 /// Whether `name` (a product name) is one of [`PRIVATE_APPS`].
 pub fn is_private(name: &str) -> bool {

@@ -186,23 +186,46 @@ fn set_hub(state: &AppState, c: HubConfig) -> Result<(), String> {
 
 /// Connection state for the 테스터 tab. With a saved token it asks the server whether the token
 /// still works; a revoked token is forgotten so the tester can join again with a new code.
+/// Without one, a waiting join request is checked: once approved, its token is saved here.
 #[tauri::command]
 pub async fn hub_status(state: State<'_, AppState>) -> Result<HubStatus, String> {
     let c = hub_config(&state)?;
     let server = c.server_or_default();
     if c.token.is_empty() {
-        return Ok(HubStatus { server, connected: false, tester: None, error: None });
+        let Some(a) = c.application.clone() else { return Ok(HubStatus::off(server, None)) };
+        let s = server.clone();
+        let res = blocking(move || hub::check(&s, &a)).await;
+        let waiting = |error| HubStatus { applying: c.application.as_ref().map(|a| a.name.clone()), ..HubStatus::off(server.clone(), error) };
+        return Ok(match res {
+            Ok(hub::Check::Pending) => waiting(None),
+            // Offline: keep waiting.
+            Err(e) => waiting(Some(e)),
+            Ok(hub::Check::Approved(token)) => {
+                set_hub(&state, HubConfig { token: token.clone(), application: None, ..c })?;
+                let (s, t) = (server.clone(), token);
+                let me = blocking(move || hub::me(&s, &t).map_err(|(_, e)| e)).await.ok();
+                HubStatus { server, connected: true, tester: me.map(|m| m.0), error: None, admin: me.is_some_and(|m| m.1), applying: None }
+            }
+            Ok(hub::Check::Rejected) => {
+                set_hub(&state, HubConfig { application: None, ..c })?;
+                HubStatus::off(server, Some("테스터 신청이 승인되지 않았습니다. 초대 코드를 받았다면 코드로 연결하세요".into()))
+            }
+            Ok(hub::Check::Gone) => {
+                set_hub(&state, HubConfig { application: None, ..c })?;
+                HubStatus::off(server, Some("테스터 신청을 찾지 못했습니다. 다시 신청해 주세요".into()))
+            }
+        });
     }
     let (s, t) = (server.clone(), c.token.clone());
     let res = tauri::async_runtime::spawn_blocking(move || hub::me(&s, &t)).await.map_err(|e| e.to_string())?;
     Ok(match res {
-        Ok(id) => HubStatus { server, connected: true, tester: Some(id), error: None },
+        Ok((id, admin)) => HubStatus { server, connected: true, tester: Some(id), error: None, admin, applying: None },
         Err((true, e)) => {
-            set_hub(&state, HubConfig { server: c.server, token: String::new() })?;
-            HubStatus { server, connected: false, tester: None, error: Some(e) }
+            set_hub(&state, HubConfig { token: String::new(), ..c })?;
+            HubStatus::off(server, Some(e))
         }
         // Offline: keep the token, show it as connected but unchecked.
-        Err((false, e)) => HubStatus { server, connected: true, tester: None, error: Some(e) },
+        Err((false, e)) => HubStatus { connected: true, ..HubStatus::off(server, Some(e)) },
     })
 }
 
@@ -210,24 +233,55 @@ pub async fn hub_status(state: State<'_, AppState>) -> Result<HubStatus, String>
 pub async fn hub_connect(state: State<'_, AppState>, server: String, code: String) -> Result<HubStatus, String> {
     let server = hub::normalize_server(&server)?;
     let s = server.clone();
-    let (token, tester) = tauri::async_runtime::spawn_blocking(move || {
+    let (token, me) = tauri::async_runtime::spawn_blocking(move || {
         let token = hub::redeem(&s, &code)?;
-        let tester = hub::me(&s, &token).ok();
-        Ok::<_, String>((token, tester))
+        let me = hub::me(&s, &token).ok();
+        Ok::<_, String>((token, me))
     })
     .await
     .map_err(|e| e.to_string())??;
     let saved = if server == hub::DEFAULT_SERVER { String::new() } else { server.clone() };
-    set_hub(&state, HubConfig { server: saved, token })?;
-    Ok(HubStatus { server, connected: true, tester, error: None })
+    // A code wins over a waiting request.
+    set_hub(&state, HubConfig { server: saved, token, application: None })?;
+    Ok(HubStatus { server, connected: true, tester: me.map(|m| m.0), error: None, admin: me.is_some_and(|m| m.1), applying: None })
 }
 
 #[tauri::command]
 pub fn hub_disconnect(state: State<'_, AppState>) -> Result<HubStatus, String> {
     let c = hub_config(&state)?;
     let server = c.server_or_default();
-    set_hub(&state, HubConfig { server: c.server, token: String::new() })?;
-    Ok(HubStatus { server, connected: false, tester: None, error: None })
+    set_hub(&state, HubConfig { server: c.server, token: String::new(), application: None })?;
+    Ok(HubStatus::off(server, None))
+}
+
+/// Sends a join request (no invite code). Craft checks on it in `hub_status`.
+#[tauri::command]
+pub async fn hub_apply(state: State<'_, AppState>, server: String, name: String, note: String) -> Result<HubStatus, String> {
+    let server = hub::normalize_server(&server)?;
+    let body = hub::application_body(&name, &note)?;
+    let s = server.clone();
+    let (id, secret) = blocking(move || hub::apply(&s, body)).await?;
+    let saved = if server == hub::DEFAULT_SERVER { String::new() } else { server.clone() };
+    let sent = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    let name = name.trim().to_string();
+    set_hub(&state, HubConfig { server: saved, token: String::new(), application: Some(hub::Application { id, secret, name: name.clone(), sent }) })?;
+    Ok(HubStatus { applying: Some(name), ..HubStatus::off(server, None) })
+}
+
+/// Forgets a waiting join request on this PC (the admin still sees it until they decide).
+#[tauri::command]
+pub fn hub_cancel_apply(state: State<'_, AppState>) -> Result<HubStatus, String> {
+    let c = hub_config(&state)?;
+    let server = c.server_or_default();
+    set_hub(&state, HubConfig { application: None, ..c })?;
+    Ok(HubStatus::off(server, None))
+}
+
+/// Admin card: applications | testers | approve/reject (id) | revoke (id) | invite (name) | feedback | delete-feedback (id).
+#[tauri::command]
+pub async fn hub_admin(state: State<'_, AppState>, action: String, id: Option<i64>, name: Option<String>) -> Result<serde_json::Value, String> {
+    let (server, token) = hub_token(&state)?;
+    blocking(move || hub::admin(&server, &token, &action, id, name.as_deref().unwrap_or_default())).await
 }
 
 #[tauri::command]
