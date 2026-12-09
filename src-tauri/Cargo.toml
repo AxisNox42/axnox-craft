@@ -1,6 +1,6 @@
 [package]
 name = "axnox-craft-app"
-version = "0.5.9"
+version = "0.5.10"
 description = "AxNox Craft - install and update AxNox apps"
 edition = "2021"
 
